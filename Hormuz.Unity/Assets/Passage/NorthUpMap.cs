@@ -6,7 +6,7 @@ namespace Passage
     public sealed class NorthUpMap
     {
         public const int Size = 192;
-        const int MetresPerPixel = 600;
+        public const int MetresPerPixel = 600;
         const int RebuildDistance = 2000;
         // Keep at least one extra texel for bilinear filtering at the viewport edges.
         const int Margin = (RebuildDistance + MetresPerPixel - 1) / MetresPerPixel + 1;

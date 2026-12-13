@@ -16,8 +16,7 @@ namespace Passage
         [Min(0.1f)] public float turnDegreesPerSecond = 3.4f;
     }
 
-    // Heading in degrees clockwise from north. Response time is in player seconds;
-    // passage rate compresses the travel distance only, never the steering delay.
+    // Heading clockwise from north. One step always uses simulated seconds.
     public sealed class Pilot
     {
         public const float Knot = 1852f / 3600;
@@ -41,7 +40,7 @@ namespace Passage
         static float Lag(float v, float target, float dt, float seconds) =>
             Mathf.Lerp(v, target, 1f - Mathf.Exp(-dt / seconds));
 
-        public void Step(float dt, float telegraph, float helm, float rate)
+        public void Step(float dt, float telegraph, float helm)
         {
             Engine = Lag(Engine, Mathf.Clamp(telegraph, -1, 1), dt, tune.engineSeconds);
             float top = tune.topKnots * Knot;
@@ -54,7 +53,7 @@ namespace Passage
             float authority = flow / (0.3f + Mathf.Abs(flow)) * (1.7f - 0.55f * Mathf.Abs(flow));
             Yaw = Lag(Yaw, Rudder * authority * tune.turnDegreesPerSecond, dt, tune.yawSeconds);
             Heading = Mathf.Repeat(Heading + Yaw * dt, 360);
-            Vector2 travel = Forward * (Speed * rate * dt);
+            Vector2 travel = Forward * (Speed * dt);
             east += travel.x;
             north += travel.y;
         }
@@ -66,19 +65,25 @@ namespace Passage
     {
         public static readonly Vector2 South = Coast.Project(59.795, 22.5372);
         public static readonly Vector2 North = Coast.Project(61.7425, 25.05);
-        public static readonly Vector2[] Guide = {
-            Vector2.zero, Coast.Project(56.64,26.40), Coast.Project(56.85,25.6),
-            Coast.Project(57.70,24.95), Coast.Project(61.36,23.72)
-        };
+        public const int MaxRate = 1200;
+        public const float StepSeconds = .02f;
         readonly Coast coast;
+        Vector2 clearCentre = Vector2.positiveInfinity;
+        float clearRadius;
         public Pilot Ship { get; }
         public Outcome Status { get; private set; }
-        public int Leg { get; private set; } = 1;
+        public Guidance Guide { get; }
+        public int Rate { get; private set; } = 1;
+        public int Steps { get; private set; }
+        public float Throttle { get; private set; }
+        public PassageRun(Coast chart, Handling tune)
+            : this(chart, tune, Voyage.Start, Voyage.StartHeading) { }
 
         public PassageRun(Coast chart, Handling tune, Vector2 start, float heading)
         {
             coast = chart;
             Ship = new Pilot(tune, start, heading);
+            Guide = new Guidance(start);
         }
 
         public static bool Crossed(Vector2 a, Vector2 b)
@@ -101,31 +106,65 @@ namespace Passage
             }
         }
 
-        public void Tick(float dt, float throttle, float helm, float rate)
+        public void SetRate(int rate)
+        {
+            Rate = CanAccelerate() ? Mathf.Clamp(rate, 1, MaxRate) : 1;
+        }
+
+        bool CanAccelerate() =>
+            Status == Outcome.Sailing && !Guide.OffCourse && Ship.Speed > .1f &&
+            Mathf.Abs(Ship.Rudder) < .01f && Mathf.Abs(Ship.Yaw) < .05f &&
+            Mathf.Abs(Mathf.DeltaAngle(Ship.Heading, Guide.Course)) < 10 &&
+            (Guide.Next - Ship.Position).sqrMagnitude > 1300f * 1300f;
+
+        // A direct telegraph order, used by the scripted voyage.
+        public void Advance(float throttle, float helm)
+        {
+            Throttle = throttle;
+            AdvanceControls(0, false, helm);
+        }
+
+        // One Unity fixed tick. The lever travels at the same rate per simulated
+        // second as at 1x, including when W/S is held across a batch.
+        public void AdvanceControls(float lever, bool idle, float helm)
         {
             if (Status != Outcome.Sailing) return;
-            Vector2 last = Ship.Position;
-            Ship.Step(dt, throttle, helm, rate);
-            Vector2 p = Ship.Position;
-            // Overlapping circles cover a 300 x 50 m hull. Substep even when time is compressed.
-            int steps = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(p, last) / 30));
-            for (int i = 1; i <= steps; ++i)
+            if (helm != 0) Rate = 1;
+            for (int i = 0; i < Rate; ++i)
             {
-                Vector2 sample = Vector2.Lerp(last, p, (float)i / steps);
-                if (coast.IsLand(sample, 160))
+                Vector2 last = Ship.Position;
+                Throttle = idle ? 0 : Mathf.Clamp(Throttle + lever * .45f * StepSeconds, -1, 1);
+                Ship.Step(StepSeconds, Throttle, helm);
+                Steps++;
+                Vector2 p = Ship.Position;
+                int leg = Guide.Leg;
+                if (Grounded(p)) Status = Outcome.Aground;
+                else if (Crossed(last, p)) Status = Outcome.Arrived;
+                else Guide.Advance(last, p);
+                if (Status != Outcome.Sailing || (Rate > 1 && (leg != Guide.Leg || !CanAccelerate())))
                 {
-                    for (int j = -3; j <= 3; ++j)
-                        if (coast.IsLand(sample + Ship.Forward * (42 * j), 33))
-                        {
-                            Status = Outcome.Aground;
-                            return;
-                        }
+                    Rate = 1;
+                    break;
                 }
             }
-            if (Crossed(last, p)) Status = Outcome.Arrived;
-            while (Leg < Guide.Length - 1 &&
-                  ((p - Guide[Leg]).sqrMagnitude < 5000f * 5000f ||
-                   Vector2.Dot(p - Guide[Leg], Guide[Leg] - Guide[Leg - 1]) > 0)) Leg++;
+        }
+
+        bool Grounded(Vector2 p)
+        {
+            // A cached disk is safe for every orientation of the entire 160 m hull envelope.
+            // Check inclusion on every substep. Near land keep the original circle tests.
+            if ((p - clearCentre).sqrMagnitude < clearRadius * clearRadius) return false;
+            clearCentre = p;
+            clearRadius = 1000;
+            while (clearRadius >= 1)
+            {
+                if (!coast.IsLand(p, 160 + clearRadius)) return false;
+                clearRadius *= .25f;
+            }
+            clearRadius = 0;
+            for (int j = -3; j <= 3; ++j)
+                if (coast.IsLand(p + Ship.Forward * (42 * j), 33)) return true;
+            return false;
         }
     }
 }

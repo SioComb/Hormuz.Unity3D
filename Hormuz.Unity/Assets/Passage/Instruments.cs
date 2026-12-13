@@ -4,13 +4,13 @@ namespace Passage
 {
     public sealed class Instruments
     {
-        readonly NorthUpMap map;
+        public ChartPanel Chart { get; }
         GUIStyle font;
         static readonly Color Ink = new Color(.025f, .085f, .13f, .86f);
         static readonly Color Muted = new Color(.65f, .80f, .82f);
         static readonly Color Gold = new Color(1, .77f, .39f);
-        public Instruments(Coast coast) => map = new NorthUpMap(coast);
-        public void Dispose() => map.Dispose();
+        public Instruments(Coast coast) => Chart = new ChartPanel(coast);
+        public void Dispose() => Chart.Dispose();
 
         void Label(float x, float y, string value, int size, Color color, float width = 200, TextAnchor align = TextAnchor.MiddleLeft)
         {
@@ -24,53 +24,23 @@ namespace Passage
             GUI.DrawTexture(new Rect(x, y, w, h), Texture2D.whiteTexture);
             GUI.color = Color.white;
         }
-        static void Line(Vector2 a, Vector2 b, float w, Color color)
-        {
-            var saved = GUI.matrix;
-            Vector2 d = b - a;
-            var rotation = Quaternion.Euler(0, 0, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
-            GUI.matrix = saved * Matrix4x4.TRS(a, rotation, Vector3.one);
-            Panel(0, -w / 2, d.magnitude, w, color);
-            GUI.matrix = saved;
-        }
 
         public void Draw(Helm game)
         {
             if (Event.current.type != EventType.Repaint) return;
             font ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset(), wordWrap = false };
             var save = GUI.matrix;
-            float scale = Mathf.Min(Screen.height / 800f, Screen.width / 1140f);
+            float scale = ChartPanel.DisplayScale(Screen.width, Screen.height);
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
             float w = Screen.width / scale, h = Screen.height / scale;
             var run = game.Run;
             var ship = run.Ship;
-            Vector2 target = PassageRun.Guide[run.Leg] - ship.Position;
-            float desired = Mathf.Repeat(Mathf.Atan2(target.x, target.y) * Mathf.Rad2Deg, 360);
             Panel(28, 28, 285, 78, Ink);
             Panel(28, 28, 4, 78, Gold);
-            Label(48, 37, run.Leg == 1 ? "01    /    STRAIT OF HORMUZ" : run.Leg == 2 ? "02    /    THE NARROWS" : "03    /    GULF OF OMAN", 14, Gold, 260);
+            Label(48, 37, $"{run.Guide.Leg:00}    /    {Voyage.Region(run.Guide.Leg)}", 14, Gold, 260);
             Label(48, 61, $"Arabian Sea   {run.DistanceToFinish / 1000:0.0} km", 21, Color.white, 265);
 
-            float mx = w - 232;
-            Panel(mx, 28, 204, 235, Ink);
-            map.Update(ship, new Vector2(mx + 6, 34));
-            GUI.DrawTextureWithTexCoords(map.Bounds, map.Texture, map.SourceUV);
-            void PlotLine(Vector2 a, Vector2 b, Color color)
-            {
-                var start = map.Plot(a); var end = map.Plot(b);
-                if (!Clip(ref start, ref end, mx + 7)) return;
-                Line(start, end, 1.8f, color);
-            }
-            for (int i = 1; i < PassageRun.Guide.Length; i++)
-                PlotLine(PassageRun.Guide[i - 1], PassageRun.Guide[i], new Color(.55f, .92f, .91f, .74f));
-            PlotLine(PassageRun.South, PassageRun.North, Gold);
-            Vector2 pos = map.ShipPosition, forward = (map.ArrowTip - pos).normalized;
-            Line(pos - forward * 7, map.ArrowTip, 5, Gold);
-            Line(map.ArrowTip, pos + Vector2.Perpendicular(forward) * 5, 3, Gold);
-            Line(map.ArrowTip, pos - Vector2.Perpendicular(forward) * 5, 3, Gold);
-            Label(mx + 14, 39, "N", 14, Color.white);
-            Label(mx + 14, 232, $"NEXT   {Mathf.RoundToInt(desired) % 360:000}°", 14, Gold);
-            Label(mx + 108, 232, $"{target.magnitude / 1000:0} km", 14, Muted, 80, TextAnchor.MiddleRight);
+            GUI.DrawTexture(ChartPanel.Layout(w), Chart.Image);
 
             float y = h - 123;
             Panel(28, y, 525, 93, Ink);
@@ -83,11 +53,11 @@ namespace Passage
             Dial(102, "HEADING", $"{Mathf.RoundToInt(ship.Heading) % 360:000}°", Color.white);
             Dial(219, "ENGINE", $"{game.Throttle * 100:0}%", Gold);
             Dial(328, "RUDDER", $"{ship.Rudder * 35:+0;-0;0}°", Color.white);
-            Dial(427, "TRAVEL", $"{game.Rate:0}x", Gold);
+            Dial(427, "TRAVEL", $"{game.Rate}x", Gold);
             Panel(47, y + 77, 88, 3, new Color(.28f, .43f, .49f));
             Panel(47, y + 77, 88 * Mathf.Clamp01(Mathf.Abs(ship.Speed) / (18 * Pilot.Knot)), 3, Gold);
             Panel(w - 523, h - 67, 495, 37, Ink);
-            Label(w - 510, h - 62, "W/S   Engine      A/D   Helm      SPACE   Idle      1–4   Travel      R   Reset", 14, Muted, 485);
+            Label(w - 510, h - 62, "W/S   Engine      A/D   Helm      SPACE   Idle      1–4   Time      R   Reset", 14, Muted, 485);
             if (run.Status != Outcome.Sailing)
             {
                 Panel(w / 2 - 230, h / 2 - 62, 460, 124, Ink);
@@ -95,26 +65,6 @@ namespace Passage
                 Label(w / 2 - 230, h / 2 + 12, "R   /   Restart voyage", 17, Gold, 460, TextAnchor.MiddleCenter);
             }
             GUI.matrix = save;
-        }
-
-        static bool Clip(ref Vector2 a, ref Vector2 b, float left)
-        {
-            Vector2 delta = b - a;
-            float enter = 0, exit = 1;
-            for (int i = 0; i < 2; i++)
-            {
-                float min = i == 0 ? left : 35;
-                if (Mathf.Abs(delta[i]) < .001f)
-                {
-                    if (a[i] < min || a[i] > min + 190) return false;
-                    continue;
-                }
-                float p = (min - a[i]) / delta[i], q = (min + 190 - a[i]) / delta[i];
-                enter = Mathf.Max(enter, Mathf.Min(p, q));
-                exit = Mathf.Min(exit, Mathf.Max(p, q));
-            }
-            b = a + delta * exit; a += delta * enter;
-            return enter <= exit;
         }
     }
 }
