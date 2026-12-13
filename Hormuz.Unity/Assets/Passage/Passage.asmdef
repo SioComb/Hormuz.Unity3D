@@ -1,0 +1,4 @@
+{
+  "name": "Passage",
+  "references": ["Unity.InputSystem"]
+}
