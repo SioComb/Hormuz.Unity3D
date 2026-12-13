@@ -1,0 +1,57 @@
+﻿Operation	Relative path	Reason
+COPY	Hormuz.Unity\ProjectSettings	Pre-migration snapshot
+COPY	Hormuz.Unity\Packages	Pre-migration snapshot
+COPY	.gitignore	Pre-migration snapshot
+COPY	README.md	Pre-migration snapshot
+COPY	.gitattributes	Pre-migration snapshot
+MOVE	Hormuz.Unity\Assets	Legacy 2D assets including every meta, tests and editor hooks
+MOVE	.codex-worktrees	Copied worktrees pointing to original project
+MOVE	src	Legacy browser game and tools
+MOVE	docs	Legacy browser game and tools
+MOVE	data	Legacy browser game and tools
+MOVE	scripts	Legacy browser game and tools
+MOVE	index.html	Legacy browser game and tools
+MOVE	package-lock.json	Legacy browser game and tools
+MOVE	package.json	Legacy browser game and tools
+MOVE	tsconfig.json	Legacy browser game and tools
+MOVE	eslint.config.js	Legacy browser game and tools
+MOVE	start-hormuz-localhost.bat	Legacy browser game and tools
+MOVE	.prettierignore	Legacy browser game and tools
+MOVE	.prettierrc.json	Legacy browser game and tools
+MOVE	アイロボット_思考実験結果.md	Unrelated note
+MOVE	bin	Generated output or local state
+MOVE	dist	Generated output or local state
+MOVE	Logs	Generated output or local state
+MOVE	node_modules	Generated output or local state
+MOVE	obj	Generated output or local state
+MOVE	Temp	Generated output or local state
+MOVE	TestResults	Generated output or local state
+MOVE	Hormuz.Unity\Logs	Generated output or local state
+MOVE	Hormuz.Unity\UserSettings	Generated output or local state
+MOVE	Hormuz.Unity\Library	Generated output or local state
+MOVE	EditModeAfterFix.log	Legacy generated file
+MOVE	EditModeC8c12cb.log	Legacy generated file
+MOVE	EnemyArtEditMode.log	Legacy generated file
+MOVE	minimap-test.log	Legacy generated file
+MOVE	MinimapFailureRepro.log	Legacy generated file
+MOVE	MinimapFixed.log	Legacy generated file
+MOVE	PlayModeAfterFix.log	Legacy generated file
+MOVE	PlayModeC8c12cb.log	Legacy generated file
+MOVE	UnityEditModeAll.log	Legacy generated file
+MOVE	UnityPlayModeAll.log	Legacy generated file
+MOVE	UnityTrafficCollisionEditMode.log	Legacy generated file
+MOVE	UnityTrafficCollisionPlayMode.log	Legacy generated file
+MOVE	UnityTrafficWaterPlayMode.log	Legacy generated file
+MOVE	VisualColliderFixed.log	Legacy generated file
+MOVE	Hormuz.Unity\EditMode.log	Legacy generated file
+MOVE	Hormuz.Unity\Hormuz.Core.csproj	Legacy generated file
+MOVE	Hormuz.Unity\Hormuz.Core.Tests.csproj	Legacy generated file
+MOVE	Hormuz.Unity\Hormuz.Unity.Adapter.Tests.csproj	Legacy generated file
+MOVE	Hormuz.Unity\Hormuz.Unity.csproj	Legacy generated file
+MOVE	Hormuz.Unity\Hormuz.Unity.Editor.csproj	Legacy generated file
+MOVE	Hormuz.Unity\Hormuz.Unity.PlayMode.Tests.csproj	Legacy generated file
+MOVE	Hormuz.Unity\Hormuz.Unity.slnx	Legacy generated file
+MOVE	Hormuz.Unity\PlayMode.log	Legacy generated file
+REMOVE	Hormuz.Unity\ProjectSettings\URPProjectSettings.asset	Unused pipeline settings, already archived
+REMOVE	Hormuz.Unity\ProjectSettings\ShaderGraphSettings.asset	Unused pipeline settings, already archived
+MOVE	Hormuz.outer	Independent old reference after migration and Play Mode verification; includes .git
