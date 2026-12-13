@@ -22,6 +22,20 @@ namespace Passage
 
         public readonly List<Vector2[]> Rings = new List<Vector2[]>();
         public readonly List<Edge> Edges = new List<Edge>();
+        // Both terrain and chart rasterize horizontal rows. Only visit edges
+        // overlapping the row's northing band, including negative northings.
+        readonly Dictionary<int, List<Edge>> bands = new Dictionary<int, List<Edge>>();
+        static int Band(float north) => Mathf.FloorToInt(north / 600f);
+
+        public void Crossings(float north, List<float> result)
+        {
+            result.Clear();
+            if (!bands.TryGetValue(Band(north), out var candidates)) return;
+            foreach (var edge in candidates)
+                if (edge.Crosses(north)) result.Add(edge.At(north));
+            result.Sort();
+        }
+
         public readonly struct Edge
         {
             public readonly Vector2 A, B, Delta, Min, Max;
@@ -61,6 +75,12 @@ namespace Passage
                 }
                 Rings.Add(ring);
             }
+            foreach (var edge in Edges)
+                for (int i = Band(edge.Min.y); i <= Band(edge.Max.y); i++)
+                {
+                    if (!bands.TryGetValue(i, out var band)) bands.Add(i, band = new List<Edge>());
+                    band.Add(edge);
+                }
         }
 
         // Closed rings in this data set do not overlap.

@@ -6,7 +6,7 @@ namespace Passage
     public sealed class NorthUpMap
     {
         public const int Size = 192;
-        const int MetresPerPixel = 600;
+        public const int MetresPerPixel = 600;
         const int RebuildDistance = 2000;
         // Keep at least one extra texel for bilinear filtering at the viewport edges.
         const int Margin = (RebuildDistance + MetresPerPixel - 1) / MetresPerPixel + 1;
@@ -61,10 +61,7 @@ namespace Passage
             {
                 int row = cell.y + y - Side / 2;
                 float north = (row + .5f) * MetresPerPixel;
-                crossings.Clear();
-                foreach (var edge in coast.Edges)
-                    if (edge.Crosses(north)) crossings.Add(edge.At(north));
-                crossings.Sort();
+                coast.Crossings(north, crossings);
                 int i = 0;
                 for (int x = 0; x < Side; x++)
                 {

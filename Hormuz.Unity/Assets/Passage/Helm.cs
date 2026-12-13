@@ -9,19 +9,23 @@ namespace Passage
         public PassageRun Run { get; private set; }
         public Coast Chart { get; private set; }
         public Camera View { get; private set; }
-        public float Throttle { get; private set; }
-        public float Rate { get; private set; } = 30;
+        public float Throttle => Run.Throttle;
+        public int Rate => Run.Rate;
+        public TravelBlock TravelNotice { get; private set; }
+        float noticeUntil;
         float orbit = 31, elevation = 11, distance = 430;
         Camera reflection;
         RenderTexture reflected;
         Vector2 rippleOffset;
         Vector2 previous;
-        float helm;
+        float helm, lever;
+        bool idle;
         Transform tanker, land;
         Mesh hull;
         Material stone, paint, sea, air;
         Headlands headlands;
         Instruments display;
+        public RenderTexture ChartImage => display.Chart.Image;
 
         static Material Load(string resource) => new Material(Resources.Load<Shader>(resource));
 
@@ -80,10 +84,13 @@ namespace Passage
 
         public void Restart()
         {
-            Run = new PassageRun(Chart, handling, Vector2.zero, 90);
-            Throttle = 0; helm = 0; Rate = 30;
+            Run = new PassageRun(Chart, handling);
+            helm = lever = 0;
+            idle = false;
+            TravelNotice = TravelBlock.None;
             orbit = 31; elevation = 11; distance = 430;
-            rippleOffset = previous = Vector2.zero;
+            rippleOffset = Vector2.zero;
+            previous = Run.Ship.Position;
         }
 
         void Update()
@@ -91,19 +98,19 @@ namespace Passage
             var key = Keyboard.current;
             if (key != null)
             {
-                if (key.rKey.wasPressedThisFrame) Restart();
+                if (key.rKey.wasPressedThisFrame) { Restart(); return; }
                 if (Run.Status != Outcome.Sailing) return;
-                float delta = Time.deltaTime * 0.45f;
-                if (key.wKey.isPressed || key.upArrowKey.isPressed) Throttle += delta;
-                if (key.sKey.isPressed || key.downArrowKey.isPressed) Throttle -= delta;
-                Throttle = Mathf.Clamp(Throttle, -1, 1);
-                if (key.spaceKey.isPressed) Throttle = 0;
+                bool ahead = key.wKey.isPressed || key.upArrowKey.isPressed;
+                bool astern = key.sKey.isPressed || key.downArrowKey.isPressed;
+                lever = (ahead ? 1 : 0) - (astern ? 1 : 0);
+                idle = key.spaceKey.isPressed;
                 helm = (key.dKey.isPressed || key.rightArrowKey.isPressed ? 1 : 0)
                      - (key.aKey.isPressed || key.leftArrowKey.isPressed ? 1 : 0);
-                if (key.digit1Key.wasPressedThisFrame) Rate = 1;
-                if (key.digit2Key.wasPressedThisFrame) Rate = 30;
-                if (key.digit3Key.wasPressedThisFrame) Rate = 120;
-                if (key.digit4Key.wasPressedThisFrame) Rate = 300;
+                int requested = key.digit1Key.wasPressedThisFrame ? 1 :
+                    key.digit2Key.wasPressedThisFrame ? 30 :
+                    key.digit3Key.wasPressedThisFrame ? 300 :
+                    key.digit4Key.wasPressedThisFrame ? PassageRun.MaxRate : 0;
+                UpdateTravel(requested, ahead || astern || idle);
                 if (key.cKey.wasPressedThisFrame) { orbit = 0; elevation = 15; distance = 448; }
             }
             var mouse = Mouse.current;
@@ -120,11 +127,33 @@ namespace Passage
             }
         }
 
-        void FixedUpdate() => Run.Tick(Time.fixedDeltaTime, Throttle, helm, Rate);
+        void UpdateTravel(int requested, bool engineInput)
+        {
+            if (engineInput || helm != 0) Run.SetRate(1);
+            else if (requested != 0) Run.SetRate(requested);
+
+            // Show only rejected requests. Never queue an automatic retry.
+            if (requested > 1 && Rate == 1) noticeUntil = Time.unscaledTime + 3f;
+            else if (requested != 0 || TravelNotice == TravelBlock.None) noticeUntil = 0;
+            TravelNotice = Time.unscaledTime >= noticeUntil ? TravelBlock.None :
+                engineInput ? TravelBlock.EngineInput :
+                helm != 0 ? TravelBlock.Turning : Run.TravelRestriction;
+        }
+
+        void FixedUpdate()
+        {
+            int before = Run.Steps;
+            Run.AdvanceControls(lever, idle, helm);
+            // Use the actual batch length when a turn or course exit interrupts a batch.
+            Vector2 p = Run.Ship.Position;
+            rippleOffset += (p - previous) / Mathf.Max(1, Run.Steps - before);
+            previous = p;
+        }
         void LateUpdate() => Present();
 
         void Present()
         {
+            display.Chart.Render(Run);
             Pilot s = Run.Ship;
             Vector2 p = s.Position;
             headlands.Refresh(p);
@@ -135,9 +164,6 @@ namespace Passage
                 .48f * Mathf.Sin(t * .55f) + s.Yaw * .38f);
             var origin = new Vector4(p.x, p.y, 0, 0);
             stone.SetVector("_EastNorth", origin);
-            // Compress the voyage, not the small surface ripples. Otherwise high rates strobe.
-            rippleOffset += (p - previous) / Rate;
-            previous = p;
             sea.SetVector("_EastNorth", new Vector4(rippleOffset.x, rippleOffset.y, 0, 0));
             sea.SetVector("_Ship", new Vector4(s.Forward.x, s.Forward.y,
                 Run.Status == Outcome.Sailing ? s.Speed / (handling.topKnots * Pilot.Knot) : 0, s.Yaw / 4));

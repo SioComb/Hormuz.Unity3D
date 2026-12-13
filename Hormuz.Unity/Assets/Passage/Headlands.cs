@@ -11,6 +11,7 @@ namespace Passage
         readonly Transform parent;
         readonly Material material;
         readonly Dictionary<Vector2Int, MeshFilter> tiles = new Dictionary<Vector2Int, MeshFilter>();
+        readonly Queue<Vector2Int> pending = new Queue<Vector2Int>();
         Vector2Int centre = new Vector2Int(int.MinValue, 0);
 
         public Headlands(Coast coast, Transform parent, Material material)
@@ -23,8 +24,20 @@ namespace Passage
         public void Refresh(Vector2 position)
         {
             var next = Vector2Int.FloorToInt(position / Size);
-            if (next == centre) return;
+            if (next != centre) SelectTiles(next);
+            // The new outer row starts at least 48 km away, beyond the 45.7 km haze.
+            if (pending.Count > 0)
+            {
+                var key = pending.Dequeue();
+                tiles.Add(key, Build((Vector2)key * Size));
+            }
+        }
+
+        void SelectTiles(Vector2Int next)
+        {
+            bool jump = tiles.Count == 0 || (next - centre).sqrMagnitude > 2;
             centre = next;
+            pending.Clear();
             var remove = new List<Vector2Int>();
             foreach (var pair in tiles)
             {
@@ -42,7 +55,10 @@ namespace Passage
                 for (int x = -Range; x <= Range; x++)
                 {
                     var key = next + new Vector2Int(x, z);
-                    if (!tiles.ContainsKey(key)) tiles.Add(key, Build((Vector2)key * Size));
+                    if (tiles.ContainsKey(key)) continue;
+                    if (jump || (Mathf.Abs(x) < Range && Mathf.Abs(z) < Range))
+                        tiles.Add(key, Build((Vector2)key * Size));
+                    else pending.Enqueue(key);
                 }
         }
 
@@ -64,10 +80,7 @@ namespace Passage
             for (int z = 0; z <= N; z++)
             {
                 float north = origin.y + z * Cell;
-                crossings.Clear();
-                foreach (var edge in coast.Edges)
-                    if (edge.Crosses(north)) crossings.Add(edge.At(north));
-                crossings.Sort();
+                coast.Crossings(north, crossings);
                 int count = 0;
                 for (int x = 0; x <= N; x++)
                 {
