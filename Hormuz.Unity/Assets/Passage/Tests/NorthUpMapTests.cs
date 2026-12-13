@@ -18,6 +18,27 @@ namespace Passage.Tests
         [TearDown]
         public void TearDown() => map.Dispose();
 
+        [Test]
+        public void IndexedCoastMatchesFullScanAtTerrainAndChartRows()
+        {
+            var expected = new System.Collections.Generic.List<float>();
+            var actual = new System.Collections.Generic.List<float>();
+            foreach (var point in Voyage.Guide)
+            {
+                int row = Mathf.FloorToInt(point.y / 600f);
+                for (int offset = -600; offset <= 600; offset += 150)
+                {
+                    float north = row * 600f + offset;
+                    expected.Clear();
+                    foreach (var edge in coast.Edges)
+                        if (edge.Crosses(north)) expected.Add(edge.At(north));
+                    expected.Sort();
+                    coast.Crossings(north, actual);
+                    CollectionAssert.AreEqual(expected, actual, $"Northing {north}");
+                }
+            }
+        }
+
         [TestCase(0, 0, -1)]
         [TestCase(90, 1, 0)]
         [TestCase(180, 0, 1)]

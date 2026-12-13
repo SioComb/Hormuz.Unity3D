@@ -61,10 +61,7 @@ namespace Passage
             {
                 int row = cell.y + y - Side / 2;
                 float north = (row + .5f) * MetresPerPixel;
-                crossings.Clear();
-                foreach (var edge in coast.Edges)
-                    if (edge.Crosses(north)) crossings.Add(edge.At(north));
-                crossings.Sort();
+                coast.Crossings(north, crossings);
                 int i = 0;
                 for (int x = 0; x < Side; x++)
                 {
