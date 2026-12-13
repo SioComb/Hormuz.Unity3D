@@ -97,12 +97,13 @@ namespace Passage
             {
                 if (key.rKey.wasPressedThisFrame) { Restart(); return; }
                 if (Run.Status != Outcome.Sailing) return;
-                lever = (key.wKey.isPressed || key.upArrowKey.isPressed ? 1 : 0)
-                      - (key.sKey.isPressed || key.downArrowKey.isPressed ? 1 : 0);
+                bool ahead = key.wKey.isPressed || key.upArrowKey.isPressed;
+                bool astern = key.sKey.isPressed || key.downArrowKey.isPressed;
+                lever = (ahead ? 1 : 0) - (astern ? 1 : 0);
                 idle = key.spaceKey.isPressed;
                 helm = (key.dKey.isPressed || key.rightArrowKey.isPressed ? 1 : 0)
                      - (key.aKey.isPressed || key.leftArrowKey.isPressed ? 1 : 0);
-                if (helm != 0 || key.digit1Key.wasPressedThisFrame) Run.SetRate(1);
+                if (ahead || astern || idle || helm != 0 || key.digit1Key.wasPressedThisFrame) Run.SetRate(1);
                 else if (key.digit2Key.wasPressedThisFrame) Run.SetRate(30);
                 else if (key.digit3Key.wasPressedThisFrame) Run.SetRate(300);
                 else if (key.digit4Key.wasPressedThisFrame) Run.SetRate(PassageRun.MaxRate);

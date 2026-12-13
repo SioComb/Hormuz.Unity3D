@@ -127,19 +127,23 @@ namespace Passage.Tests
             Assert.Greater(fast.Ship.Heading, Voyage.StartHeading + 8);
         }
 
-        [Test]
-        public void HeldLeverRunsOnSimulatedClock()
+        [TestCase(-1, false, .491f)]
+        [TestCase(1, false, .509f)]
+        [TestCase(0, true, 0f)]
+        public void EngineInputCancelsBeforeFirstStep(float lever, bool idle, float expected)
         {
-            var normal = new PassageRun(chart, new Handling());
-            var fast = new PassageRun(chart, new Handling());
-            StartEngine(normal);
-            StartEngine(fast);
-            fast.SetRate(30);
-            fast.AdvanceControls(-1, false, 0);
-            for (int i = 0; i < 30; i++) normal.AdvanceControls(-1, false, 0);
-            Assert.AreEqual(normal.Throttle, fast.Throttle);
-            Assert.AreEqual(normal.Ship.Engine, fast.Ship.Engine);
-            Assert.AreEqual(normal.Ship.Position, fast.Ship.Position);
+            var run = new PassageRun(chart, new Handling());
+            for (int i = 0; i < 1000; i++) run.Advance(.5f, 0);
+            run.SetRate(PassageRun.MaxRate);
+            Assert.AreEqual(PassageRun.MaxRate, run.Rate);
+            int before = run.Steps;
+            run.AdvanceControls(lever, idle, 0);
+            Assert.AreEqual(1, run.Rate);
+            Assert.AreEqual(before + 1, run.Steps);
+            Assert.AreEqual(expected, run.Throttle, .00001f);
+            run.AdvanceControls(0, false, 0);
+            Assert.AreEqual(before + 2, run.Steps);
+            Assert.AreEqual(expected, run.Throttle, .00001f);
         }
 
         [Test]
@@ -150,7 +154,7 @@ namespace Passage.Tests
                 var run = new PassageRun(chart, new Handling());
                 StartEngine(run);
                 run.SetRate(rate);
-                if (run.Rate != rate) continue;
+                Assert.AreEqual(rate, run.Rate, $"Could not start {rate}x timing run");
                 var samples = new double[240];
                 var watch = new System.Diagnostics.Stopwatch();
                 for (int i = 0; i < samples.Length; i++)

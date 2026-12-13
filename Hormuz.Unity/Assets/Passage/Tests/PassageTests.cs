@@ -80,6 +80,25 @@ namespace Passage.Tests
                 Assert.AreEqual(Vector4.zero, sea.GetVector("_EastNorth"));
                 Press(Key.W);
                 yield return new WaitForSeconds(4);
+                // Pause fixed ticks to verify Update alone cancels before applying input.
+                Time.timeScale = 0;
+                foreach (var key in new[] { Key.W, Key.S, Key.UpArrow, Key.DownArrow, Key.Space })
+                {
+                    // Release the previous chord so Digit4 has a fresh press edge.
+                    Press();
+                    yield return null;
+                    Press(Key.Digit4);
+                    yield return null;
+                    Assert.AreEqual(PassageRun.MaxRate, bridge.Rate, $"Before {key}");
+                    Press();
+                    yield return null;
+                    Press(key, Key.Digit4);
+                    yield return null;
+                    Assert.AreEqual(1, bridge.Rate, key.ToString());
+                }
+                Press();
+                yield return null;
+                Time.timeScale = 3;
                 Press(Key.Digit4);
                 yield return new WaitForSeconds(.1f);
                 Assert.AreEqual(PassageRun.MaxRate, bridge.Rate);

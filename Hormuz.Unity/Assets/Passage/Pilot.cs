@@ -124,12 +124,11 @@ namespace Passage
             AdvanceControls(0, false, helm);
         }
 
-        // One Unity fixed tick. The lever travels at the same rate per simulated
-        // second as at 1x, including when W/S is held across a batch.
+        // A manual order must cancel fast travel before the first simulation step.
         public void AdvanceControls(float lever, bool idle, float helm)
         {
             if (Status != Outcome.Sailing) return;
-            if (helm != 0) Rate = 1;
+            if (lever != 0 || idle || helm != 0) Rate = 1;
             for (int i = 0; i < Rate; ++i)
             {
                 Vector2 last = Ship.Position;
