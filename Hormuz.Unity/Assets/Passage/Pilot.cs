@@ -60,6 +60,7 @@ namespace Passage
     }
 
     public enum Outcome { Sailing, Arrived, Aground }
+    public enum TravelBlock { None, Ended, EngineInput, Turning, OffCourse, NearWaypoint, NotAhead, Heading }
 
     public sealed class PassageRun
     {
@@ -108,14 +109,22 @@ namespace Passage
 
         public void SetRate(int rate)
         {
-            Rate = CanAccelerate() ? Mathf.Clamp(rate, 1, MaxRate) : 1;
+            Rate = rate > 1 && TravelRestriction == TravelBlock.None ? Mathf.Min(rate, MaxRate) : 1;
         }
 
-        bool CanAccelerate() =>
-            Status == Outcome.Sailing && !Guide.OffCourse && Ship.Speed > .1f &&
-            Mathf.Abs(Ship.Rudder) < .01f && Mathf.Abs(Ship.Yaw) < .05f &&
-            Mathf.Abs(Mathf.DeltaAngle(Ship.Heading, Guide.Course)) < 10 &&
-            (Guide.Next - Ship.Position).sqrMagnitude > 1300f * 1300f;
+        public TravelBlock TravelRestriction
+        {
+            get
+            {
+                if (Status != Outcome.Sailing) return TravelBlock.Ended;
+                if (Guide.OffCourse) return TravelBlock.OffCourse;
+                if ((Guide.Next - Ship.Position).sqrMagnitude <= 1300f * 1300f) return TravelBlock.NearWaypoint;
+                if (Ship.Speed <= .1f) return TravelBlock.NotAhead;
+                if (Mathf.Abs(Ship.Rudder) >= .01f || Mathf.Abs(Ship.Yaw) >= .05f) return TravelBlock.Turning;
+                if (Mathf.Abs(Mathf.DeltaAngle(Ship.Heading, Guide.Course)) >= 10) return TravelBlock.Heading;
+                return TravelBlock.None;
+            }
+        }
 
         // A direct telegraph order, used by the scripted voyage.
         public void Advance(float throttle, float helm)
@@ -140,7 +149,7 @@ namespace Passage
                 if (Grounded(p)) Status = Outcome.Aground;
                 else if (Crossed(last, p)) Status = Outcome.Arrived;
                 else Guide.Advance(last, p);
-                if (Status != Outcome.Sailing || (Rate > 1 && (leg != Guide.Leg || !CanAccelerate())))
+                if (Status != Outcome.Sailing || (Rate > 1 && (leg != Guide.Leg || TravelRestriction != TravelBlock.None)))
                 {
                     Rate = 1;
                     break;

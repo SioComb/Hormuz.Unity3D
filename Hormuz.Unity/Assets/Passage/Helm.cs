@@ -11,6 +11,8 @@ namespace Passage
         public Camera View { get; private set; }
         public float Throttle => Run.Throttle;
         public int Rate => Run.Rate;
+        public TravelBlock TravelNotice { get; private set; }
+        float noticeUntil;
         float orbit = 31, elevation = 11, distance = 430;
         Camera reflection;
         RenderTexture reflected;
@@ -85,6 +87,7 @@ namespace Passage
             Run = new PassageRun(Chart, handling);
             helm = lever = 0;
             idle = false;
+            TravelNotice = TravelBlock.None;
             orbit = 31; elevation = 11; distance = 430;
             rippleOffset = Vector2.zero;
             previous = Run.Ship.Position;
@@ -103,10 +106,11 @@ namespace Passage
                 idle = key.spaceKey.isPressed;
                 helm = (key.dKey.isPressed || key.rightArrowKey.isPressed ? 1 : 0)
                      - (key.aKey.isPressed || key.leftArrowKey.isPressed ? 1 : 0);
-                if (ahead || astern || idle || helm != 0 || key.digit1Key.wasPressedThisFrame) Run.SetRate(1);
-                else if (key.digit2Key.wasPressedThisFrame) Run.SetRate(30);
-                else if (key.digit3Key.wasPressedThisFrame) Run.SetRate(300);
-                else if (key.digit4Key.wasPressedThisFrame) Run.SetRate(PassageRun.MaxRate);
+                int requested = key.digit1Key.wasPressedThisFrame ? 1 :
+                    key.digit2Key.wasPressedThisFrame ? 30 :
+                    key.digit3Key.wasPressedThisFrame ? 300 :
+                    key.digit4Key.wasPressedThisFrame ? PassageRun.MaxRate : 0;
+                UpdateTravel(requested, ahead || astern || idle);
                 if (key.cKey.wasPressedThisFrame) { orbit = 0; elevation = 15; distance = 448; }
             }
             var mouse = Mouse.current;
@@ -121,6 +125,19 @@ namespace Passage
                 float scroll = mouse.scroll.ReadValue().y;
                 distance = Mathf.Clamp(distance * Mathf.Exp(-Mathf.Clamp(scroll, -1, 1) * .12f), 245, 1600);
             }
+        }
+
+        void UpdateTravel(int requested, bool engineInput)
+        {
+            if (engineInput || helm != 0) Run.SetRate(1);
+            else if (requested != 0) Run.SetRate(requested);
+
+            // Show only rejected requests. Never queue an automatic retry.
+            if (requested > 1 && Rate == 1) noticeUntil = Time.unscaledTime + 3f;
+            else if (requested != 0 || TravelNotice == TravelBlock.None) noticeUntil = 0;
+            TravelNotice = Time.unscaledTime >= noticeUntil ? TravelBlock.None :
+                engineInput ? TravelBlock.EngineInput :
+                helm != 0 ? TravelBlock.Turning : Run.TravelRestriction;
         }
 
         void FixedUpdate()

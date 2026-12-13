@@ -44,6 +44,14 @@ namespace Passage.Tests
             {
                 Time.timeScale = 3;
                 var s = bridge.Run.Ship;
+                Press(Key.Digit2);
+                yield return null;
+                Assert.AreEqual(1, bridge.Rate);
+                Assert.AreEqual(TravelBlock.NotAhead, bridge.TravelNotice);
+                Press();
+                yield return new WaitForSecondsRealtime(3.1f);
+                Assert.AreEqual(TravelBlock.None, bridge.TravelNotice);
+                Assert.AreEqual(1, bridge.Rate);
                 Press(Key.W);
                 Debug.Log($"PASSAGE input {Keyboard.current.wKey.isPressed} enabled={keyboard.enabled} current={keyboard == Keyboard.current} active={bridge.isActiveAndEnabled}");
                 yield return new WaitForSeconds(4);
@@ -90,11 +98,13 @@ namespace Passage.Tests
                     Press(Key.Digit4);
                     yield return null;
                     Assert.AreEqual(PassageRun.MaxRate, bridge.Rate, $"Before {key}");
+                    Assert.AreEqual(TravelBlock.None, bridge.TravelNotice);
                     Press();
                     yield return null;
                     Press(key, Key.Digit4);
                     yield return null;
                     Assert.AreEqual(1, bridge.Rate, key.ToString());
+                    Assert.AreEqual(TravelBlock.EngineInput, bridge.TravelNotice);
                 }
                 Press();
                 yield return null;
@@ -105,6 +115,22 @@ namespace Passage.Tests
                 Press(Key.A);
                 yield return new WaitForSeconds(.1f);
                 Assert.AreEqual(1, bridge.Rate);
+                Time.timeScale = 0;
+                // Keep the turn small enough to remain aligned with this leg.
+                for (int i = 0; i < 20; i++) bridge.Run.Advance(1, -1);
+                Press(Key.Digit3);
+                yield return null;
+                Assert.AreEqual(1, bridge.Rate);
+                Assert.AreEqual("旋回中", Instruments.TravelReason(bridge.TravelNotice));
+                Press();
+                for (int i = 0; i < 1500; i++) bridge.Run.Advance(1, 0);
+                yield return null;
+                Assert.AreEqual(1, bridge.Rate);
+                Assert.AreEqual(TravelBlock.None, bridge.TravelNotice);
+                Press(Key.Digit3);
+                yield return null;
+                Assert.AreEqual(300, bridge.Rate);
+                Assert.AreEqual(TravelBlock.None, bridge.TravelNotice);
             }
             finally
             {

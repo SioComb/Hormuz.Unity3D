@@ -6,11 +6,29 @@ namespace Passage
     {
         public ChartPanel Chart { get; }
         GUIStyle font;
+        readonly Font noticeFont = Font.CreateDynamicFontFromOSFont(
+            new[] { "Yu Gothic UI", "Meiryo", "MS Gothic", "Arial" }, 17);
+        GUIStyle noticeStyle;
         static readonly Color Ink = new Color(.025f, .085f, .13f, .86f);
         static readonly Color Muted = new Color(.65f, .80f, .82f);
         static readonly Color Gold = new Color(1, .77f, .39f);
         public Instruments(Coast coast) => Chart = new ChartPanel(coast);
-        public void Dispose() => Chart.Dispose();
+        public void Dispose()
+        {
+            Object.Destroy(noticeFont);
+            Chart.Dispose();
+        }
+
+        public static string TravelReason(TravelBlock reason) => reason switch
+        {
+            TravelBlock.EngineInput => "機関操作中",
+            TravelBlock.Turning => "旋回中",
+            TravelBlock.OffCourse => "コース外",
+            TravelBlock.NearWaypoint => "案内点に接近中",
+            TravelBlock.NotAhead => "前進速度が不足",
+            TravelBlock.Heading => "航路との方位差が10°以上",
+            _ => null
+        };
 
         void Label(float x, float y, string value, int size, Color color, float width = 200, TextAnchor align = TextAnchor.MiddleLeft)
         {
@@ -54,6 +72,18 @@ namespace Passage
             Dial(219, "ENGINE", $"{game.Throttle * 100:0}%", Gold);
             Dial(328, "RUDDER", $"{ship.Rudder * 35:+0;-0;0}°", Color.white);
             Dial(427, "TRAVEL", $"{game.Rate}x", Gold);
+            string reason = TravelReason(game.TravelNotice);
+            if (run.Status == Outcome.Sailing && reason != null)
+            {
+                noticeStyle ??= new GUIStyle(font)
+                {
+                    font = noticeFont, fontSize = 17, alignment = TextAnchor.MiddleCenter,
+                    normal = { textColor = Gold }
+                };
+                var notice = new Rect(213, y - 46, 340, 40);
+                Panel(notice.x, notice.y, notice.width, notice.height, Ink);
+                GUI.Label(notice, "早送り不可　" + reason, noticeStyle);
+            }
             Panel(47, y + 77, 88, 3, new Color(.28f, .43f, .49f));
             Panel(47, y + 77, 88 * Mathf.Clamp01(Mathf.Abs(ship.Speed) / (18 * Pilot.Knot)), 3, Gold);
             Panel(w - 523, h - 67, 495, 37, Ink);

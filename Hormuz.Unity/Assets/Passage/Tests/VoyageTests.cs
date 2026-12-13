@@ -75,17 +75,49 @@ namespace Passage.Tests
         }
 
         [Test]
+        public void WaypointProximityExplainsRefusalAtCruise()
+        {
+            var run = new PassageRun(chart, new Handling(), Voyage.Guide[1] - Along * 1250, Voyage.StartHeading);
+            StartEngine(run);
+            Assert.AreEqual(1, run.Guide.Leg);
+            Assert.Greater(run.Ship.Speed, .1f);
+            run.SetRate(300);
+            Assert.AreEqual(1, run.Rate);
+            Assert.AreEqual(TravelBlock.NearWaypoint, run.TravelRestriction);
+            Assert.AreEqual("案内点に接近中", Instruments.TravelReason(run.TravelRestriction));
+        }
+
+        [Test]
         public void UnderPowerRejoinResumesNextWithoutFailure()
         {
             Vector2 position = Voyage.Start + Along * 70000 + Side * (Guidance.HalfWidth + 300);
             var run = new PassageRun(chart, new Handling(), position, Voyage.StartHeading + 90);
             Assert.IsTrue(run.Guide.OffCourse);
             Assert.That(Vector2.Angle(run.Guide.Target - position, run.Ship.Forward), Is.LessThan(.1f));
+            run.SetRate(30);
+            Assert.AreEqual(1, run.Rate);
+            Assert.AreEqual(TravelBlock.OffCourse, run.TravelRestriction);
             for (int i = 0; i < 4000 && run.Guide.OffCourse; ++i) run.Advance(1, 0);
             Assert.IsFalse(run.Guide.OffCourse);
             Assert.AreEqual(1, run.Guide.Leg);
             Assert.AreEqual(Voyage.Guide[1], run.Guide.Target);
             Assert.AreEqual(Outcome.Sailing, run.Status);
+            run.SetRate(30);
+            Assert.AreEqual(1, run.Rate);
+            Assert.AreEqual(TravelBlock.Heading, run.TravelRestriction);
+
+            // Turn back onto the leg, then let the rudder and yaw settle before retrying.
+            for (int i = 0; i < 4000 && run.TravelRestriction != TravelBlock.None; i++)
+            {
+                float error = Mathf.DeltaAngle(run.Ship.Heading, run.Guide.Course);
+                float correction = error - 4.4f * run.Ship.Yaw;
+                run.Advance(1, Mathf.Abs(correction) < .15f ? 0 : Mathf.Clamp(correction / 11, -1, 1));
+            }
+            Assert.AreEqual(1, run.Rate);
+            Assert.AreEqual(TravelBlock.None, run.TravelRestriction);
+            run.SetRate(30);
+            run.Advance(1, 0);
+            Assert.AreEqual(30, run.Rate);
         }
 
         [Test]
