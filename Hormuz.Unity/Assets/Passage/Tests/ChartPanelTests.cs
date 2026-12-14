@@ -6,7 +6,7 @@ namespace Passage.Tests
 {
     public class ChartPanelTests
     {
-        static Texture2D Read(RenderTexture source, string capture = null)
+        internal static Texture2D Read(RenderTexture source, string capture = null)
         {
             var old = RenderTexture.active;
             var image = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false);

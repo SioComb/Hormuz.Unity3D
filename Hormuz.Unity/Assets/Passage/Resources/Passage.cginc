@@ -1,7 +1,11 @@
 #include "UnityCG.cginc"
 float4 _EastNorth;
-float4 _Ship; // east, north unit heading, speed fraction, yaw
-static const float3 sun = float3(0.738,0.272,-0.618);
+float4 _Ship; // east, north unit heading, signed speed fraction
+float3 _Sun;
+#define sun _Sun
+float daylight() { return smoothstep(-.13,.19,sun.y); }
+float twilight() { return 1-smoothstep(.015,.30,abs(sun.y)); }
+float3 sunlight() { return lerp(float3(1,.47,.21),float3(1,.93,.80),smoothstep(0,.48,sun.y))*smoothstep(-.06,.08,sun.y); }
 float hash(float2 p)
 {
     float3 q=frac(p.xyx*float3(.1031,.1030,.0973));
@@ -17,14 +21,24 @@ float noise2(float2 p)
 }
 float3 horizon(float3 ray)
 {
-    return lerp(float3(.80,.84,.83),float3(1,.82,.60),pow(saturate(dot(ray,sun)),4));
+    float facing=pow(saturate(dot(ray,sun)),4);
+    float3 base=lerp(float3(.078,.125,.206),float3(.74,.82,.86),daylight());
+    base=lerp(base,float3(.77,.39,.32),twilight()*.52);
+    return lerp(base,float3(1,.81,.58),facing*(.46*daylight()+.54*twilight()));
 }
 float3 sky(float3 ray)
 {
     float light=saturate(dot(ray,sun));
-    float3 base=lerp(horizon(ray),float3(.16,.44,.67),1-exp(-max(0,ray.y)*3.9));
+    float3 zenith=lerp(float3(.012,.024,.08),float3(.12,.39,.68),daylight());
+    float3 base=lerp(horizon(ray),zenith,1-exp(-max(0,ray.y)*3.9));
     float2 uv=ray.xz/max(.06,ray.y)*float2(.8,2.3);
     float wisps=noise2(uv)*.55+noise2(uv*2.5)*.29+noise2(uv*7)*.16;
-    base=lerp(base,float3(1,.95,.85),smoothstep(.5,.82,wisps)*smoothstep(.05,.33,ray.y)*.53);
-    return base+float3(1,.78,.46)*(.4*pow(light,40)+.35*pow(light,450)+1.9*smoothstep(.99982,.99995,light));
+    float3 clouds=lerp(float3(.09,.13,.21),float3(1,.96,.89),daylight())+twilight()*float3(.28,.09,.04);
+    base=lerp(base,clouds,smoothstep(.45,.8,wisps)*smoothstep(.05,.33,ray.y)*.69);
+    if(sun.y<.19)
+    {
+        float stars=step(.998,hash(floor(ray.xz/max(.1,ray.y)*410)));
+        base+=stars*(1-daylight())*smoothstep(.1,.45,ray.y)*.52;
+    }
+    return base+sunlight()*(.36*pow(light,40)+.37*pow(light,450)+1.9*smoothstep(.99982,.99995,light));
 }

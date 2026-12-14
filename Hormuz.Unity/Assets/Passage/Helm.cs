@@ -9,6 +9,14 @@ namespace Passage
         public PassageRun Run { get; private set; }
         public Coast Chart { get; private set; }
         public Camera View { get; private set; }
+        public VoyageTime Clock { get; } = new VoyageTime();
+        public System.DateTime Now => Clock.At(Run.Steps);
+        public bool EditingTime { get; private set; }
+        public bool ShowMap { get; private set; }
+        public Merchant[] Fleet { get; } = Merchant.Fleet();
+        Transform[] merchants;
+        Mesh freighter;
+        WakeRenderer wake;
         public float Throttle => Run.Throttle;
         public int Rate => Run.Rate;
         public TravelBlock TravelNotice { get; private set; }
@@ -26,6 +34,7 @@ namespace Passage
         Headlands headlands;
         Instruments display;
         public RenderTexture ChartImage => display.Chart.Image;
+        public RenderTexture RouteImage => display.Route.Image;
 
         static Material Load(string resource) => new Material(Resources.Load<Shader>(resource));
 
@@ -43,6 +52,11 @@ namespace Passage
             headlands = new Headlands(Chart, land, stone);
             hull = new Geometry().Tanker();
             tanker = Geometry.Place("Civilian tanker", transform, hull, paint, Vector3.zero).transform;
+            freighter = new Geometry().Freighter();
+            merchants = new Transform[Fleet.Length];
+            for (int i = 0; i < Fleet.Length; i++)
+                merchants[i] = Geometry.Place($"Merchant {i + 1:00}", transform, freighter, paint, Vector3.zero).transform;
+            wake = new WakeRenderer(transform, tanker);
             Primitive("Gulf", PrimitiveType.Plane, sea, 13000);
             Primitive("Sky", PrimitiveType.Cube, air, 100000);
 
@@ -62,7 +76,7 @@ namespace Passage
             reflection.nearClipPlane = View.nearClipPlane;
             reflection.farClipPlane = View.farClipPlane;
             reflection.fieldOfView = View.fieldOfView;
-            reflected = new RenderTexture(800, 450, 24, RenderTextureFormat.ARGB32);
+            reflected = new RenderTexture(640, 360, 24, RenderTextureFormat.ARGB32);
             reflected.wrapMode = TextureWrapMode.Clamp;
             reflection.targetTexture = reflected;
             sea.SetTexture("_Reflection", reflected);
@@ -84,10 +98,14 @@ namespace Passage
 
         public void Restart()
         {
+            ShowMap = EditingTime = false;
+            wake.Clear();
+            foreach (var merchant in Fleet) merchant.Update(0);
             Run = new PassageRun(Chart, handling);
             helm = lever = 0;
             idle = false;
             TravelNotice = TravelBlock.None;
+            noticeUntil = 0;
             orbit = 31; elevation = 11; distance = 430;
             rippleOffset = Vector2.zero;
             previous = Run.Ship.Position;
@@ -96,8 +114,33 @@ namespace Passage
         void Update()
         {
             var key = Keyboard.current;
+            if (EditingTime)
+            {
+                if (key == null) return;
+                if (key.escapeKey.wasPressedThisFrame) EditingTime = false;
+                else if (key.enterKey.wasPressedThisFrame || key.numpadEnterKey.wasPressedThisFrame)
+                {
+                    Clock.Apply();
+                    Restart();
+                }
+                else if (key.leftArrowKey.wasPressedThisFrame) Clock.Select(-1);
+                else if (key.rightArrowKey.wasPressedThisFrame) Clock.Select(1);
+                else if (key.upArrowKey.wasPressedThisFrame) Clock.Adjust(1);
+                else if (key.downArrowKey.wasPressedThisFrame) Clock.Adjust(-1);
+                return;
+            }
             if (key != null)
             {
+                if (key.tKey.wasPressedThisFrame)
+                {
+                    ShowMap = false;
+                    EditingTime = true;
+                    Clock.Begin();
+                    lever = helm = 0;
+                    idle = false;
+                    return;
+                }
+                if (key.mKey.wasPressedThisFrame) ShowMap = !ShowMap;
                 if (key.rKey.wasPressedThisFrame) { Restart(); return; }
                 if (Run.Status != Outcome.Sailing) return;
                 bool ahead = key.wKey.isPressed || key.upArrowKey.isPressed;
@@ -142,6 +185,7 @@ namespace Passage
 
         void FixedUpdate()
         {
+            if (EditingTime) return;
             int before = Run.Steps;
             Run.AdvanceControls(lever, idle, helm);
             // Use the actual batch length when a turn or course exit interrupts a batch.
@@ -153,10 +197,27 @@ namespace Passage
 
         void Present()
         {
-            display.Chart.Render(Run);
+            if (!ShowMap) display.Chart.Render(Run);
             Pilot s = Run.Ship;
             Vector2 p = s.Position;
-            headlands.Refresh(p);
+            var sun = VoyageTime.Sun(Now);
+            air.SetVector("_Sun", sun);
+            stone.SetVector("_Sun", sun);
+            paint.SetVector("_Sun", sun);
+            sea.SetVector("_Sun", sun);
+            wake.Render(Run, sun);
+            for (int i = 0; i < Fleet.Length; i++)
+            {
+                var m = Fleet[i];
+                m.Update(Run.ElapsedSeconds);
+                Vector2 offset = m.Position - p;
+                bool visible = offset.sqrMagnitude < 30000f * 30000f;
+                var model = merchants[i];
+                if (visible != model.gameObject.activeSelf) model.gameObject.SetActive(visible);
+                if (visible) model.SetLocalPositionAndRotation(new Vector3(offset.x, 0, offset.y), Quaternion.Euler(0, m.Heading, 0));
+            }
+            if (ShowMap) display.Route.Render(this, display.Chart);
+            headlands.Refresh(p, Headlands.LookAhead(s, Rate));
             land.localPosition = new Vector3(-p.x, 0, -p.y);
             float t = Time.time;
             tanker.localPosition = Vector3.up * (.22f * Mathf.Sin(t * .69f));
@@ -166,12 +227,10 @@ namespace Passage
             stone.SetVector("_EastNorth", origin);
             sea.SetVector("_EastNorth", new Vector4(rippleOffset.x, rippleOffset.y, 0, 0));
             sea.SetVector("_Ship", new Vector4(s.Forward.x, s.Forward.y,
-                Run.Status == Outcome.Sailing ? s.Speed / (handling.topKnots * Pilot.Knot) : 0, s.Yaw / 4));
+                Run.Status == Outcome.Sailing ? Run.AheadPower : 0, 0));
             Quaternion aim = Quaternion.Euler(elevation, s.Heading + orbit, 0);
             Vector3 eye = Vector3.up * 36 - aim * Vector3.forward * distance;
             View.transform.SetPositionAndRotation(eye, aim);
-            eye.y = -eye.y;
-            reflection.transform.SetPositionAndRotation(eye, Quaternion.Euler(-elevation, s.Heading + orbit, 0));
         }
         void OnEnable() => Camera.onPreCull += Reflect;
         void OnDisable() => Camera.onPreCull -= Reflect;
@@ -180,7 +239,12 @@ namespace Passage
         {
             // Match the destination aspect even for a resized Game view or an offscreen capture.
             if (source != View || !reflection) return;
+            var cameraTransform = source.transform;
+            Vector3 Mirror(Vector3 v) => new Vector3(v.x, -v.y, v.z);
+            reflection.transform.SetPositionAndRotation(Mirror(cameraTransform.position),
+                Quaternion.LookRotation(Mirror(cameraTransform.forward), -Mirror(cameraTransform.up)));
             reflection.aspect = source.aspect;
+            reflection.fieldOfView = source.fieldOfView;
             if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
                 reflection.Render();
         }
@@ -191,6 +255,8 @@ namespace Passage
             if (reflection) reflection.targetTexture = null;
             if (reflected) { reflected.Release(); Destroy(reflected); }
             headlands?.Dispose();
+            wake?.Dispose();
+            Destroy(freighter);
             display?.Dispose();
             Destroy(hull); Destroy(stone); Destroy(paint); Destroy(sea); Destroy(air);
         }

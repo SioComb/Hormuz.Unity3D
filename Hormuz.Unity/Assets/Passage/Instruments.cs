@@ -12,11 +12,17 @@ namespace Passage
         static readonly Color Ink = new Color(.025f, .085f, .13f, .86f);
         static readonly Color Muted = new Color(.65f, .80f, .82f);
         static readonly Color Gold = new Color(1, .77f, .39f);
-        public Instruments(Coast coast) => Chart = new ChartPanel(coast);
+        public Overview Route { get; }
+        public Instruments(Coast coast)
+        {
+            Chart = new ChartPanel(coast);
+            Route = new Overview(coast);
+        }
         public void Dispose()
         {
             Object.Destroy(noticeFont);
             Chart.Dispose();
+            Route.Dispose();
         }
 
         public static string TravelReason(TravelBlock reason) => reason switch
@@ -53,12 +59,17 @@ namespace Passage
             float w = Screen.width / scale, h = Screen.height / scale;
             var run = game.Run;
             var ship = run.Ship;
-            Panel(28, 28, 285, 78, Ink);
-            Panel(28, 28, 4, 78, Gold);
-            Label(48, 37, $"{run.Guide.Leg:00}    /    {Voyage.Region(run.Guide.Leg)}", 14, Gold, 260);
-            Label(48, 61, $"Arabian Sea   {run.DistanceToFinish / 1000:0.0} km", 21, Color.white, 265);
-
-            GUI.DrawTexture(ChartPanel.Layout(w), Chart.Image);
+            if (game.ShowMap && Route.Image) GUI.DrawTexture(Overview.Layout(w, h), Route.Image);
+            else
+            {
+                Panel(28, 28, 285, 137, Ink);
+                Panel(28, 28, 4, 137, Gold);
+                Label(48, 37, $"{run.Guide.Leg:00}    /    {Voyage.Region(run.Guide.Leg)}", 14, Gold, 260);
+                Label(48, 61, $"Arabian Sea   {run.DistanceToFinish / 1000:0.0} km", 21, Color.white, 265);
+                Label(48, 99, $"{game.Now:yyyy-MM-dd HH:mm:ss}   UTC+04:00", 15, Color.white, 260);
+                Label(48, 128, "M   Route map      T   Departure", 14, Muted, 260);
+                GUI.DrawTexture(ChartPanel.Layout(w), Chart.Image);
+            }
 
             float y = h - 123;
             Panel(28, y, 525, 93, Ink);
@@ -80,7 +91,7 @@ namespace Passage
                     font = noticeFont, fontSize = 17, alignment = TextAnchor.MiddleCenter,
                     normal = { textColor = Gold }
                 };
-                var notice = new Rect(213, y - 46, 340, 40);
+                var notice = game.ShowMap ? new Rect(w - 523, y + 6, 340, 40) : new Rect(213, y - 46, 340, 40);
                 Panel(notice.x, notice.y, notice.width, notice.height, Ink);
                 GUI.Label(notice, "早送り不可　" + reason, noticeStyle);
             }
@@ -93,6 +104,24 @@ namespace Passage
                 Panel(w / 2 - 230, h / 2 - 62, 460, 124, Ink);
                 Label(w / 2 - 230, h / 2 - 38, run.Status == Outcome.Arrived ? "Passage complete" : "Aground", 32, Color.white, 460, TextAnchor.MiddleCenter);
                 Label(w / 2 - 230, h / 2 + 12, "R   /   Restart voyage", 17, Gold, 460, TextAnchor.MiddleCenter);
+            }
+            if (game.EditingTime)
+            {
+                float x = w / 2 - 262, top = h / 2 - 108;
+                Panel(x, top, 524, 216, new Color(.022f, .078f, .12f, .98f));
+                Label(x + 28, top + 18, "DEPARTURE     /     UTC+04:00     /     PAUSED", 17, Gold, 475);
+                var draft = game.Clock.Draft;
+                string[] values = { $"{draft.Year:0000}", $"{draft.Month:00}", $"{draft.Day:00}", $"{draft.Hour:00}", $"{draft.Minute:00}" };
+                string[] fields = { "YEAR", "MONTH", "DAY", "HOUR", "MIN" };
+                for (int i = 0; i < values.Length; i++)
+                {
+                    float left = x + 28 + i * 95;
+                    Label(left, top + 60, fields[i], 13, Muted);
+                    Label(left, top + 82, values[i], 28, game.Clock.Field == i ? Gold : Color.white);
+                    if (game.Clock.Field == i) Panel(left, top + 125, 69, 3, Gold);
+                }
+                Label(x + 28, top + 144, "Left / Right   Select field        Up / Down   Change", 15, Muted, 480);
+                Label(x + 28, top + 174, "Enter   Restart voyage at this time        Esc   Cancel", 16, Color.white, 480);
             }
             GUI.matrix = save;
         }

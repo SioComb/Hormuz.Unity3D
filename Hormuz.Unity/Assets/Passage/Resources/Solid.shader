@@ -9,11 +9,11 @@ CGPROGRAM
 #pragma target 3.0
 #include "Passage.cginc"
 float _Rock;
-struct V {float4 pos:SV_POSITION;float3 p:TEXCOORD0;float3 n:TEXCOORD1;float4 paint:COLOR;};
+struct V {float4 pos:SV_POSITION;float3 p:TEXCOORD0;float3 n:TEXCOORD1;float4 paint:COLOR;float3 local:TEXCOORD2;};
 V vert(float4 v:POSITION,float3 n:NORMAL,float4 c:COLOR)
 {
     V o; o.pos=UnityObjectToClipPos(v);o.p=mul(unity_ObjectToWorld,v).xyz;
-    o.n=UnityObjectToWorldNormal(n);o.paint=c;return o;
+    o.n=UnityObjectToWorldNormal(n);o.paint=c;o.local=v.xyz;return o;
 }
 float4 frag(V i):SV_Target
 {
@@ -40,8 +40,19 @@ float4 frag(V i):SV_Target
         col=lerp(float3(.44,.36,.26),col,smoothstep(-2,4,i.p.y));
     }
     float lit=saturate(dot(normal,sun));
-    col*=float3(.47,.54,.64)+.18*max(normal.y,0)+float3(.70,.59,.44)*lit;
-    if(_Rock<.5) col+=float3(.22,.18,.12)*pow(saturate(dot(reflect(dir,normal),sun)),20);
+    float3 ambient=lerp(float3(.14,.19,.31),float3(.48,.55,.65),daylight());
+    col*=ambient*(1+.27*max(normal.y,0))+sunlight()*.71*lit;
+    if(_Rock<.5)
+    {
+        float2 plate=float2(i.local.z+i.local.x,i.local.y);
+        float streak=noise2(plate*float2(2,.15));
+        float salt=1-smoothstep(1,5,i.local.y+streak);
+        col*=.88+.16*streak+.08*noise2(plate*.7)-salt*.17;
+        float spec=pow(saturate(dot(reflect(dir,normal),sun)),35);
+        col+=sunlight()*(.22+.38*salt)*spec;
+        float windows=1-i.paint.a;
+        col+=windows*(1-daylight())*float3(.86,.59,.27);
+    }
     float distanceM=length(i.p-_WorldSpaceCameraPos);
     float haze=1-exp(-distanceM/21500);
     haze=lerp(haze,1,smoothstep(31000,45700,distanceM));
