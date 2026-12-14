@@ -217,7 +217,7 @@ namespace Passage
                 if (visible) model.SetLocalPositionAndRotation(new Vector3(offset.x, 0, offset.y), Quaternion.Euler(0, m.Heading, 0));
             }
             if (ShowMap) display.Route.Render(this, display.Chart);
-            headlands.Refresh(p);
+            headlands.Refresh(p, Headlands.LookAhead(s, Rate));
             land.localPosition = new Vector3(-p.x, 0, -p.y);
             float t = Time.time;
             tanker.localPosition = Vector3.up * (.22f * Mathf.Sin(t * .69f));

@@ -278,6 +278,7 @@ namespace Passage.Tests
                 Assert.Zero(run.Ship.Speed);
                 Assert.AreEqual(Voyage.Bearing(Voyage.Guide[1] - Voyage.Start), run.Ship.Heading);
                 int lastFrame = 0;
+                bool capturedStrait = false;
                 while (run.Steps < 8500000 && run.Status == Outcome.Sailing)
                 {
                     var s = run.Ship;
@@ -291,6 +292,15 @@ namespace Passage.Tests
                     {
                         lastFrame = run.Steps;
                         yield return null;
+                        if (!capturedStrait && run.Guide.Leg == 6)
+                        {
+                            capturedStrait = true;
+                            // Present the new position before looking toward Musandam.
+                            yield return null;
+                            var aim = Quaternion.Euler(8, 195, 0);
+                            bridge.View.transform.SetPositionAndRotation(Vector3.up * 36 - aim * Vector3.forward * 540, aim);
+                            Capture(bridge, "Musandam");
+                        }
                     }
                 }
                 Debug.Log($"PASSAGE transit steps={run.Steps}, leg={run.Guide.Leg}, status={run.Status}, at={run.Ship.Position}, remaining={run.DistanceToFinish:F0} m");

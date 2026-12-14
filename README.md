@@ -35,12 +35,31 @@ Unity Hub で `Hormuz.Unity` をプロジェクトとして追加し、Unity **6
 
 ![カーグ島沖での北固定海図](docs/kharg-chart.png)
 
+## 航路から見える地形
+
+[カーグ島沖](docs/relief-kharg.png) · [海峡からムサンダム半島を望む](docs/relief-musandam.png)
+
+カーグ島沖からアラビア海まで、陸地の高さに [Copernicus DEM GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM) を使います。建物や植生を含む地表面モデルです。案内航路の 60 km 圏にかかる陸地をゲームの投影に合わせて 30 m 間隔で標本化し、834 タイルを約 12.2 MB の `Resources/Relief.bytes` に収録しました。プレイ時にダウンロードは発生しません。[変換手順・出典と検証方法](tools/relief/README.md)
+
+> produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+1 タイルは一辺 5.76 km です。現在地と先読み地点のうち、タイルに近い方からの距離で格子間隔を切り替えます。境界はどの段階も 30 m 間隔です。
+
+| タイルまでの距離 | 基本の格子間隔 |
+| --- | --- |
+| 5 km 未満 | 30 m |
+| 5〜15 km | 60 m |
+| 15〜30 km | 120 m |
+| 30〜48 km | 240 m |
+
+TRAVEL 中は船速・倍率・船首方位から最大 5.76 km 先まで先読みし、通常の航行では 1 フレームに最大 2 タイルを更新します。出航や大きな位置移動では周辺をまとめて読み込みます。航路を大幅に離れた場合、収録範囲外の陸地は海岸線に沿った簡易平地になります。
+
 ## 海岸線と演出の範囲
 
 - 元データは [Natural Earth, 1:10m Physical Vectors – Land](https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-land/) の [v5.1.2 GeoJSON](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_10m_land.geojson) です。[Public domain](https://www.naturalearthdata.com/about/terms-of-use/) として提供されています。出典・版・変換条件・元ファイルのハッシュは収録データの metadata に残しています。
 - 旧プロジェクトの抽出済み `data/regional-coastline.geojson` を内容を変えずに `Assets/Passage/Resources/Coastline.json` として収録しました。東経47.4〜63.6度、北緯21.4〜30.8度の256ポリゴン、4,417座標点です。切り出し後の簡略化許容値は海峡付近0.00035度、その他0.0025度です。
-- 投影中心は東経56.32度・北緯26.40度で、出航地点はカーグ島北東沖（東経50.345度・北緯29.304度）です。球面方位正距図法を使い、東をX、北をZ、高さをY、1単位を1 mとして表示します。自船の周囲だけを描画し、船を原点近くに保ちます。表示地形は150 m格子、接触判定は元のポリゴンと船体を近似した円列を使うため、細い岬や小島では見た目と接触位置に差が出ます。
-- 山の高さ、岩肌の色や地層、空、波、反射、航跡は演出です。標高・水深・潮流・気象の実測データは使っていません。案内線とゴール線はゲーム用です。実際の航路や海域境界を示すものではありません。
+- 投影中心は東経56.32度・北緯26.40度で、出航地点はカーグ島北東沖（東経50.345度・北緯29.304度）です。球面方位正距図法を使い、東をX、北をZ、高さをY、1単位を1 mとして表示します。自船の周囲だけを描画し、船を原点近くに保ちます。接触判定は元のポリゴンと船体を近似した円列を使います。表示用の地形は同じ海岸線で陸海を分け、陸地を最低 1 m としています。細い岬や小島では格子間隔によって見た目と接触位置に差が出ます。
+- 岩肌の色や地層、空、波、反射、航跡は演出です。水深・潮流・気象の実測データは使っていません。案内線とゴール線はゲーム用です。実際の航路や海域境界を示すものではありません。
 - 船体はコードで造形しています。操船はエンジン応答、船速、舵角、旋回速度の遅れを組み合わせたゲーム用モデルです。実船で検証していません。
 - 商船 11 隻はゲーム内の周回航路を走る景観用モデルで、衝突判定はありません。AIS・実船データや外部通信は使いません。全体マップには全船を表示し、3D では 30 km 以内の船を描画します。
 - 前進速度に応じて船首の飛沫と白波が変化します。船尾の通過位置を早送り中も記録し、直近の最大 96 点から航跡を描画します。海面は Built-in の反射カメラとシェーダーを使います。
