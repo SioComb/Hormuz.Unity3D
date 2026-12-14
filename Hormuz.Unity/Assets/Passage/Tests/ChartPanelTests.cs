@@ -31,6 +31,53 @@ namespace Passage.Tests
             if (Application.isBatchMode) Object.Destroy(Read(source, "KhargChart"));
         }
 
+        internal static Color32[] DeparturePixels(RenderTexture source, string capture = null)
+        {
+            var image = Read(source, capture);
+            try { return image.GetPixels32(); }
+            finally { Object.Destroy(image); }
+        }
+
+        internal static void CheckDeparture(RenderTexture source, Color32[] expected, string capture)
+        {
+            var actual = DeparturePixels(source, capture);
+            int transparent = 0, changed = 0;
+            // Ignore rounded corners. The glyphs can survive a missing chart pass.
+            for (int y = 24; y < source.height - 24; y++)
+                for (int x = 24; x < source.width - 24; x++)
+                {
+                    int index = y * source.width + x;
+                    var a = actual[index];
+                    var b = expected[index];
+                    if (a.a < 180) transparent++;
+                    if (Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b) > 12) changed++;
+                }
+            Debug.Log($"PASSAGE {capture} transparent={transparent} changed={changed}");
+            Assert.Zero(transparent, capture);
+            Assert.Zero(changed, capture);
+        }
+
+#if UNITY_EDITOR
+        [Test]
+        public void ReloadingChartShaderKeepsTheBackgroundAndScope()
+        {
+            var chart = new Coast(Resources.Load<TextAsset>("Coastline").text);
+            var run = new PassageRun(chart, new Handling());
+            var panel = new ChartPanel(chart);
+            try
+            {
+                panel.Render(run);
+                var departure = DeparturePixels(panel.Image);
+                var path = UnityEditor.AssetDatabase.GetAssetPath(Resources.Load<Shader>("Chart"));
+                UnityEditor.AssetDatabase.ImportAsset(path, UnityEditor.ImportAssetOptions.ForceUpdate |
+                    UnityEditor.ImportAssetOptions.ForceSynchronousImport);
+                panel.Render(run);
+                CheckDeparture(panel.Image, departure, "ReloadedChart");
+            }
+            finally { panel.Dispose(); }
+        }
+#endif
+
         [Test]
         public void RangeAndAspectRemainCalibrated()
         {

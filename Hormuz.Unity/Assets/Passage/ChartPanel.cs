@@ -32,8 +32,6 @@ namespace Passage
             {
                 name = "North up chart", filterMode = FilterMode.Bilinear
             };
-            material.SetVector("_Frame", new Vector4(Width, Height, 0, 0));
-            material.SetVector("_Scope", new Vector4(Centre.x, Centre.y, Radius, 1 / (Scale * NorthUpMap.Size)));
         }
 
         public void Dispose()
@@ -59,6 +57,10 @@ namespace Passage
             var guide = run.Guide;
             map.Update(ship, Vector2.zero);
             var crop = map.SourceUV;
+            // Shader reimport clears non-serialized uniforms on an existing material.
+            // Bind the full layout with the crop, or the background pass gets zero dimensions.
+            material.SetVector("_Frame", new Vector4(Width, Height, 0, 0));
+            material.SetVector("_Scope", new Vector4(Centre.x, Centre.y, Radius, 1 / (Scale * NorthUpMap.Size)));
             material.SetVector("_Crop", new Vector4(crop.x, crop.y, crop.width, crop.height));
             Vector2 forward = (map.ArrowTip - map.ShipPosition).normalized;
             material.SetVector("_Arrow", new Vector4(forward.x, forward.y, 0, 0));
