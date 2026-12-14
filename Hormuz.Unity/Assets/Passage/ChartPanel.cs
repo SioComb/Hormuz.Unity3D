@@ -11,7 +11,7 @@ namespace Passage
         public static float RadiusForNm(float nm) => Radius * nm / RangeNm;
         const float Scale = Radius * NorthUpMap.MetresPerPixel / (RangeNm * MetresPerNm);
         const int FontPixels = 88;
-        const string Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ /°.-コース外";
+        const string Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ /°.-:+コース外";
         static readonly Color Aqua = new Color(.42f, .94f, .86f);
         static readonly Color Gold = new Color(1, .76f, .33f);
         static readonly Color Muted = new Color(.64f, .78f, .8f);
@@ -76,9 +76,7 @@ namespace Passage
                 Graphics.Blit(map.Texture, Image, material, 0);
                 RenderTexture.active = Image;
                 GL.LoadPixelMatrix(0, Width, Height, 0);
-                font.RequestCharactersInTexture(Alphabet, FontPixels);
-                material.SetTexture("_Glyphs", font.material.mainTexture);
-                material.SetPass(1);
+                UseInk(true);
                 GL.Begin(GL.QUADS);
                 DrawLabels(ship, guide);
                 GL.End();
@@ -110,7 +108,14 @@ namespace Passage
             Text($"{Mathf.RoundToInt(ship.Heading) % 360:000}°", 349, 241, 23, Gold);
         }
 
-        void Text(string label, float x, float baseline, float size, Color color, bool centred = false)
+        internal void UseInk(bool glyphs)
+        {
+            if (glyphs) font.RequestCharactersInTexture(Alphabet, FontPixels);
+            material.SetTexture("_Glyphs", glyphs ? font.material.mainTexture : Texture2D.whiteTexture);
+            material.SetPass(1);
+        }
+
+        internal void Text(string label, float x, float baseline, float size, Color color, bool centred = false)
         {
             float scale = size / FontPixels;
             if (centred)

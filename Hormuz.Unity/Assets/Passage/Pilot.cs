@@ -67,7 +67,12 @@ namespace Passage
         public static readonly Vector2 South = Coast.Project(59.795, 22.5372);
         public static readonly Vector2 North = Coast.Project(61.7425, 25.05);
         public const int MaxRate = 1200;
-        public const float StepSeconds = .02f;
+        public const int StepsPerSecond = 50;
+        public const float StepSeconds = 1f / StepsPerSecond;
+        public double ElapsedSeconds => (double)Steps / StepsPerSecond;
+        public Wake Trail { get; } = new Wake();
+        public float AheadPower => Mathf.Clamp01(Ship.Speed / (tuning.topKnots * Pilot.Knot));
+        readonly Handling tuning;
         readonly Coast coast;
         Vector2 clearCentre = Vector2.positiveInfinity;
         float clearRadius;
@@ -83,7 +88,9 @@ namespace Passage
         public PassageRun(Coast chart, Handling tune, Vector2 start, float heading)
         {
             coast = chart;
+            tuning = tune;
             Ship = new Pilot(tune, start, heading);
+            Trail.Record(Ship, 0, 0);
             Guide = new Guidance(start);
         }
 
@@ -144,6 +151,7 @@ namespace Passage
                 Throttle = idle ? 0 : Mathf.Clamp(Throttle + lever * .45f * StepSeconds, -1, 1);
                 Ship.Step(StepSeconds, Throttle, helm);
                 Steps++;
+                if (Steps % 10 == 0) Trail.Record(Ship, Steps, AheadPower);
                 Vector2 p = Ship.Position;
                 int leg = Guide.Leg;
                 if (Grounded(p)) Status = Outcome.Aground;

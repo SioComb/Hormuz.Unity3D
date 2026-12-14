@@ -21,6 +21,9 @@ namespace Passage.Tests
             Assert.IsFalse(bridge.Chart.IsLand(Vector2.zero, 155));
             var sea = bridge.transform.Find("Gulf").GetComponent<Renderer>().sharedMaterial;
             Assert.AreEqual(Vector4.zero, sea.GetVector("_EastNorth"));
+            var jets = bridge.GetComponentsInChildren<ParticleSystem>();
+            Assert.AreEqual(2, jets.Length);
+            Assert.IsFalse(jets[0].isPlaying);
             ChartPanelTests.SaveDeparture(bridge.ChartImage);
             Capture(bridge, "Departure");
             var settings = InputSystem.settings;
@@ -61,6 +64,9 @@ namespace Passage.Tests
                 Assert.Less(s.Speed, 5);
                 yield return new WaitForSeconds(10);
                 float cruise = s.Speed;
+                Assert.IsTrue(jets[0].isPlaying);
+                float sprayRate = jets[0].emission.rateOverTime.constant;
+                Assert.Greater(sprayRate, 0);
                 Press(Key.Space, Key.D);
                 yield return new WaitForSeconds(2);
                 Assert.AreEqual(0, bridge.Throttle);
@@ -131,6 +137,92 @@ namespace Passage.Tests
                 yield return null;
                 Assert.AreEqual(300, bridge.Rate);
                 Assert.AreEqual(TravelBlock.None, bridge.TravelNotice);
+
+                Press(Key.M);
+                yield return null;
+                Assert.IsTrue(bridge.ShowMap);
+                Press();
+                yield return null;
+                if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                {
+                    var route = ChartPanelTests.Read(bridge.RouteImage, "Route");
+                    try
+                    {
+                        var p = Overview.Plot(bridge.Run.Ship.Position);
+                        Color Symbol(Vector2 at) => route.GetPixel(Mathf.RoundToInt(at.x * 2),
+                            route.height - Mathf.RoundToInt((at.y + Overview.Bar) * 2));
+                        Color arrow = Symbol(p);
+                        Assert.Greater(arrow.r, arrow.b);
+                        var target = Overview.Plot(bridge.Fleet[2].Position);
+                        Color merchant = Symbol(target);
+                        Assert.Greater(merchant.r, merchant.g);
+                    }
+                    finally { Object.Destroy(route); }
+                }
+                Press(Key.T);
+                yield return null;
+                Assert.IsTrue(bridge.EditingTime);
+                Assert.IsFalse(bridge.ShowMap);
+                int paused = bridge.Run.Steps;
+                Time.timeScale = 1;
+                Press(Key.Escape);
+                yield return null;
+                Assert.AreEqual(paused, bridge.Run.Steps);
+                Assert.IsFalse(bridge.EditingTime);
+                Time.timeScale = 0;
+                Press(Key.T);
+                yield return null;
+                Press(Key.LeftArrow);
+                yield return null;
+                Press();
+                yield return null;
+                Press(Key.LeftArrow);
+                yield return null;
+                Assert.AreEqual(3, bridge.Clock.Field);
+                for (int hour = 0; hour < 8; hour++)
+                {
+                    Press(Key.DownArrow);
+                    yield return null;
+                    Press();
+                    yield return null;
+                }
+                Press(Key.Enter);
+                yield return null;
+                yield return null;
+                Assert.AreEqual(0, bridge.Now.Hour);
+                Assert.AreEqual(0, bridge.Run.Steps);
+                Assert.Less(sea.GetVector("_Sun").y, -.5f);
+                Capture(bridge, "Midnight");
+                Vector2 initial = bridge.Fleet[0].Position;
+                var voyage = bridge.Run;
+                for (int i = 0; i < 3000; i++) voyage.Advance(1, 0);
+                voyage.SetRate(1200);
+                for (int i = 0; i < 900; i++) voyage.Advance(1, 0);
+                yield return null;
+                Assert.AreEqual(6, bridge.Now.Hour);
+                Assert.Greater(sea.GetVector("_Sun").y, 0);
+                Assert.Greater((bridge.Fleet[0].Position - initial).magnitude, 100);
+                Capture(bridge, "Morning");
+                for (int i = 0; i < 850; i++) voyage.Advance(1, .88f);
+                yield return null;
+                Assert.AreEqual(1, bridge.Rate);
+                Assert.Greater(voyage.Trail.Count, 50);
+                Assert.Greater(jets[0].emission.rateOverTime.constant, sprayRate);
+                foreach (var jet in jets)
+                {
+                    jet.Simulate(1f);
+                    Assert.Greater(jet.particleCount, 0);
+                }
+                var camera = bridge.View.transform;
+                Vector3 forward = new Vector3(voyage.Ship.Forward.x, 0, voyage.Ship.Forward.y);
+                camera.SetPositionAndRotation(Vector3.up * 1010 - forward * 180, Quaternion.LookRotation(Vector3.down, forward));
+                Capture(bridge, "Turning");
+                Press(Key.R);
+                yield return null;
+                Assert.AreEqual(bridge.Clock.Departure, bridge.Now);
+                Assert.AreEqual(1, bridge.Run.Trail.Count);
+                Assert.Zero(jets[0].particleCount);
+                Assert.AreEqual(initial, bridge.Fleet[0].Position);
             }
             finally
             {
@@ -204,6 +296,7 @@ namespace Passage.Tests
                 Debug.Log($"PASSAGE transit steps={run.Steps}, leg={run.Guide.Leg}, status={run.Status}, at={run.Ship.Position}, remaining={run.DistanceToFinish:F0} m");
                 Assert.AreEqual(Voyage.Guide.Length - 1, run.Guide.Leg);
                 Assert.AreEqual(Outcome.Arrived, run.Status);
+                Assert.Zero(Overview.Remaining(run));
                 Vector2 at = run.Ship.Position;
                 run.Advance(1, 1);
                 Assert.AreEqual(at, run.Ship.Position);

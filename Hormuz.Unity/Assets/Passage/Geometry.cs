@@ -9,7 +9,10 @@ namespace Passage
         readonly List<Vector3> v = new List<Vector3>();
         readonly List<Color32> c = new List<Color32>();
         readonly List<int> t = new List<int>();
-        static Color32 Paint(int hex) => new Color32((byte)(hex >> 16), (byte)(hex >> 8), (byte)hex, 255);
+        // A high bit on the paint code marks glazing in the vertex alpha channel.
+        const int Window = 1 << 24;
+        static Color32 Paint(int hex) => new Color32((byte)(hex >> 16), (byte)(hex >> 8), (byte)hex,
+            (byte)((hex & Window) != 0 ? 0 : 255));
 
         public static MeshFilter Place(string name, Transform parent, Mesh mesh, Material mat, Vector3 at)
         {
@@ -57,6 +60,22 @@ namespace Passage
         }
 
         const int Ivory = 0xf7eee0, Steel = 0x849197, Dark = 0x192d38, Gold = 0xffb246, Rust = 0xb44229;
+        public Mesh Freighter()
+        {
+            Box(0, 3, 0, 30, 15, 162, 0x233e54);
+            Box(0, 1, 0, 30.2f, 2, 162, Rust);
+            for (int i = 0; i < 5; i++) Box(0, 4, 83 + 4 * i, 28 - 5 * i, 14, 4, 0x233e54);
+            Box(0, 19, -63, 23, 18, 18, Ivory);
+            Box(0, 28, -63, 28, 3, 13, Dark | Window);
+            Box(0, 30, -63, 28, 1, 14, Ivory);
+            Box(0, 23, -76, 7, 25, 7, Rust);
+            int[] colours = { Rust, 0x287f83, 0xd6a254, 0x5783a1 };
+            for (int row = 0; row < 9; row++)
+                for (int col = 0; col < 5; col++)
+                    Box(5.5f * (col - 2), 15, row * 14 - 43, 5.2f, 10 + row % 3 * 3, 13, colours[(row + col) % 4]);
+            return Build("Coastal freighter");
+        }
+
         public Mesh Tanker()
         {
             float[] z = { -150, -147, -137, -116, 98, 118, 133, 144, 150 };
@@ -122,12 +141,12 @@ namespace Passage
             {
                 float h = 15 + floor * 3.8f;
                 Box(0, h + 1.4f, -114, 31, 0.42f, 25, Ivory);
-                for (int i = -4; i <= 4; i++) Box(i * 3, h, -126.1f, 1.5f, 1.3f, 0.3f, Dark);
+                for (int i = -4; i <= 4; i++) Box(i * 3, h, -126.1f, 1.5f, 1.3f, 0.3f, Dark | Window);
                 for (int side = -1; side <= 1; side += 2)
-                    for (int i = -3; i <= 3; i++) Box(side * 15.1f, h, -114 + i * 3, 0.35f, 1.5f, 1.45f, Dark);
+                    for (int i = -3; i <= 3; i++) Box(side * 15.1f, h, -114 + i * 3, 0.35f, 1.5f, 1.45f, Dark | Window);
             }
             Box(0, 29.4f, -107, 46, 1.6f, 14, Ivory);
-            Box(0, 31.6f, -107, 37, 3.2f, 11, 0x244354);
+            Box(0, 31.6f, -107, 37, 3.2f, 11, 0x244354 | Window);
             for (int i = -6; i <= 6; i++) Box(i * 3, 31.6f, -107, 0.32f, 3.4f, 11.6f, Ivory);
             Box(0, 33.7f, -107, 39, 1, 13, Ivory);
             Box(0, 34.3f, -107, 34, 0.3f, 10, 0x497674);
@@ -142,7 +161,12 @@ namespace Passage
             Box(0, 18.5f, 134, 0.8f, 13, 0.8f, Ivory);
             Box(0, 23, 134, 8, 0.5f, 0.4f, Ivory);
             for (int i = -1; i <= 1; i += 2) Box(8 * i, 13, 127, 5, 2, 4, Steel);
-            Mesh mesh = new Mesh { name = "300 m product tanker" };
+            return Build("300 m product tanker");
+        }
+
+        Mesh Build(string label)
+        {
+            Mesh mesh = new Mesh { name = label };
             mesh.SetVertices(v); mesh.SetColors(c); mesh.SetTriangles(t, 0);
             mesh.RecalculateNormals();
             return mesh;
