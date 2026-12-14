@@ -17,6 +17,8 @@ namespace Passage
         static readonly Color Gold = new Color(1, .79f, .37f);
         readonly Coast coast;
         Texture2D land;
+        bool[] dry;
+        readonly List<Vector2> symbols = new();
 
         public Overview(Coast coast) => this.coast = coast;
         public RenderTexture Image { get; private set; }
@@ -34,6 +36,8 @@ namespace Passage
             var delta = (world - Centre) / Scale;
             return new Vector2(Width / 2 + delta.x, Height / 2 - delta.y);
         }
+        public static Vector2 Unplot(Vector2 point) =>
+            Centre + new Vector2(point.x - Width / 2, Height / 2 - point.y) * Scale;
 
         // The last guide point lies beyond the finish. Trim the line at the crossing.
         static Vector2 Finish()
@@ -61,6 +65,7 @@ namespace Passage
             Image = new RenderTexture(Width * 2, FullHeight * 2, 0, RenderTextureFormat.ARGB32);
             land = new Texture2D(Width, FullHeight, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
             var pixels = new Color32[Width * FullHeight];
+            dry = new bool[Width * Height];
             System.Array.Fill(pixels, new Color32(7, 21, 31, 255));
             var hits = new List<float>();
             for (int y = 0; y < Height; y++)
@@ -71,7 +76,9 @@ namespace Passage
                 {
                     float east = Centre.x + (x + .5f - Width / 2) * Scale;
                     while (edge < hits.Count && hits[edge] <= east) edge++;
-                    pixels[(y + Bar) * Width + x] = (edge & 1) != 0 ? new Color32(98, 94, 81, 255)
+                    bool ashore = (edge & 1) != 0;
+                    dry[(Height - 1 - y) * Width + x] = ashore;
+                    pixels[(y + Bar) * Width + x] = ashore ? new Color32(98, 94, 81, 255)
                         : (x % 64 == 0 || y % 64 == 0) ? new Color32(35, 75, 89, 255)
                         : new Color32(15, 49, 66, 255);
                 }
@@ -104,7 +111,47 @@ namespace Passage
             Shape(d, wing, colour);
         }
 
-        public void Render(Helm game, ChartPanel chart)
+        // Check the same north-up raster that is visible under the symbols.
+        bool Water(Vector2 point, int radius)
+        {
+            int x = Mathf.FloorToInt(point.x), y = Mathf.FloorToInt(point.y);
+            if (x < radius || x >= Width - radius || y < radius || y >= Height - radius) return false;
+            for (int j = y - radius; j <= y + radius; j++)
+                for (int i = x - radius; i <= x + radius; i++)
+                    if (dry[j * Width + i]) return false;
+            return true;
+        }
+
+        bool Clear(Vector2 point, Vector2 ship)
+        {
+            if ((point - ship).sqrMagnitude < 28 * 28) return false;
+            foreach (var other in symbols)
+                if ((point - other).sqrMagnitude < 19 * 19) return false;
+            return true;
+        }
+
+        Vector2 Label(Vector2 point, Vector2 ship)
+        {
+            if (Clear(point, ship) && Water(point, 7)) return point;
+            // Start in the direction away from own ship. Check both the
+            // leader and the arrow footprint before accepting an offset.
+            float start = Voyage.Bearing(point - ship);
+            for (int distance = 16; distance <= 48; distance += 8)
+                for (int i = 0; i < 16; i++)
+                {
+                    int step = (i + 1) / 2 * (i % 2 == 0 ? -1 : 1);
+                    Vector2 axis = Pilot.Direction(start + step * 22.5f);
+                    Vector2 candidate = point + axis * distance;
+                    if (!Clear(candidate, ship) || !Water(candidate, 10)) continue;
+                    bool clear = true;
+                    for (int d = 1; d < distance; d++)
+                        if (!Water(point + axis * d, 1)) { clear = false; break; }
+                    if (clear) return candidate;
+                }
+            return point;
+        }
+
+        public void Render(PassageRun run, Merchant[] fleet, System.DateTime now, ChartPanel chart)
         {
             if (!land) Bake();
             var saved = RenderTexture.active;
@@ -114,7 +161,7 @@ namespace Passage
                 Graphics.Blit(land, Image);
                 RenderTexture.active = Image;
                 GL.LoadPixelMatrix(0, Width, Height + Bar, -Bar);
-                Draw(game, chart);
+                Draw(run, fleet, now, chart);
             }
             finally
             {
@@ -123,9 +170,8 @@ namespace Passage
             }
         }
 
-        static void Draw(Helm game, ChartPanel chart)
+        void Draw(PassageRun run, Merchant[] fleet, System.DateTime now, ChartPanel chart)
         {
-            var run = game.Run;
             chart.UseInk(false);
             GL.Begin(GL.QUADS);
             for (int i = 1; i < Voyage.Guide.Length; i++)
@@ -134,17 +180,21 @@ namespace Passage
             Vector2 ship = Plot(run.Ship.Position);
             bool outside = ship.x < 15 || ship.y < 15 || ship.x > Width - 15 || ship.y > Height - 15;
             ship = Vector2.Min(new Vector2(Width - 15, Height - 15), Vector2.Max(Vector2.one * 15, ship));
-            foreach (var m in game.Fleet)
+            symbols.Clear();
+            foreach (var m in fleet)
             {
                 Vector2 point = Plot(m.Position);
-                if ((point - ship).sqrMagnitude < 25 * 25)
+                Vector2 label = Label(point, ship);
+                if (label != point)
                 {
-                    // Separate overlapping symbols without moving the underlying track.
-                    var label = point + new Vector2(-32, 15);
                     Line(point, label, Traffic, 1.4f);
-                    point = label;
+                    float radius = Water(point, 3) ? 2 : 1;
+                    Line(point - Vector2.right * radius, point + Vector2.right * radius, Traffic, 2 * radius);
                 }
-                Arrow(point, m.Heading, Traffic, 8);
+                symbols.Add(label);
+                // Leave the centre fixed and reduce the symbol in narrow water.
+                float size = Water(label, 12) ? 8 : Water(label, 9) ? 6 : Water(label, 6) ? 4 : 2;
+                Arrow(label, m.Heading, Traffic, size);
             }
             Arrow(ship, run.Ship.Heading, Gold, 14);
             GL.End();
@@ -153,7 +203,7 @@ namespace Passage
             void Text(float x, float y, string label, Color colour) => chart.Text(label, x, y, 16, colour);
             Text(16, -18, "PASSAGE    /    NORTH UP", Route);
             Text(284, -18, "FICTIONAL MERCHANTS", Traffic);
-            Text(521, -18, $"{game.Now:yyyy-MM-dd HH:mm:ss}    UTC+04:00", Color.white);
+            Text(521, -18, $"{now:yyyy-MM-dd HH:mm:ss}    UTC+04:00", Color.white);
             Text(883, -18, "M    CLOSE", Color.white);
             Text(210, 27, "KHARG ISLAND", Color.white);
             Text(867, 476, "ARABIAN SEA", Color.white);

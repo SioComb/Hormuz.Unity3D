@@ -10,6 +10,41 @@ namespace Passage.Tests
 {
     public class PassageTests
     {
+        // Drive keys explicitly even in a background batch-mode editor.
+        sealed class TestKeyboard : System.IDisposable
+        {
+            readonly InputSettings saved = InputSystem.settings;
+            readonly InputSettings temporary;
+            readonly Keyboard keyboard;
+
+            public TestKeyboard()
+            {
+                temporary = Object.Instantiate(saved);
+                temporary.updateMode = InputSettings.UpdateMode.ProcessEventsManually;
+                temporary.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+#if UNITY_EDITOR
+                temporary.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+#endif
+                InputSystem.settings = temporary;
+                keyboard = InputSystem.AddDevice<Keyboard>();
+                InputSystem.EnableDevice(keyboard);
+            }
+
+            public void Press(params Key[] keys)
+            {
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys));
+                InputSystem.Update();
+                keyboard.MakeCurrent();
+            }
+
+            public void Dispose()
+            {
+                InputSystem.RemoveDevice(keyboard);
+                InputSystem.settings = saved;
+                Object.Destroy(temporary);
+            }
+        }
+
         [UnityTest]
         public IEnumerator BridgeControlsAndRenderedScene()
         {
@@ -26,22 +61,23 @@ namespace Passage.Tests
             Assert.IsFalse(jets[0].isPlaying);
             ChartPanelTests.SaveDeparture(bridge.ChartImage);
             Capture(bridge, "Departure");
-            var settings = InputSystem.settings;
-            var temporary = Object.Instantiate(settings);
-            temporary.updateMode = InputSettings.UpdateMode.ProcessEventsManually;
-            temporary.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
-#if UNITY_EDITOR
-            temporary.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
-#endif
-            InputSystem.settings = temporary;
-            var keyboard = InputSystem.AddDevice<Keyboard>();
-            InputSystem.EnableDevice(keyboard);
-            void Press(params Key[] keys)
+            if (Application.isBatchMode)
             {
-                InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys));
-                InputSystem.Update();
-                keyboard.MakeCurrent();
+                var camera = bridge.View.transform;
+                camera.GetPositionAndRotation(out var eye, out var aim);
+                Vector2 offset = Coast.Project(50.318, 29.276) - Voyage.Start;
+                camera.SetPositionAndRotation(new Vector3(offset.x, 345, offset.y), Quaternion.Euler(22, 190, 0));
+                Capture(bridge, "KhargBeach");
+                var port = Waterfront.Sites[1];
+                var from = port.Point(470, 1260) - Voyage.Start;
+                var at = port.Position - Voyage.Start;
+                camera.position = new Vector3(from.x, 186, from.y);
+                camera.LookAt(new Vector3(at.x, 26, at.y));
+                Capture(bridge, "CargoHarbour");
+                camera.SetPositionAndRotation(eye, aim);
             }
+            using var input = new TestKeyboard();
+            void Press(params Key[] keys) => input.Press(keys);
             float saved = Time.timeScale;
             try
             {
@@ -56,9 +92,9 @@ namespace Passage.Tests
                 Assert.AreEqual(TravelBlock.None, bridge.TravelNotice);
                 Assert.AreEqual(1, bridge.Rate);
                 Press(Key.W);
-                Debug.Log($"PASSAGE input {Keyboard.current.wKey.isPressed} enabled={keyboard.enabled} current={keyboard == Keyboard.current} active={bridge.isActiveAndEnabled}");
+                Debug.Log($"PASSAGE input {Keyboard.current.wKey.isPressed} active={bridge.isActiveAndEnabled}");
                 yield return new WaitForSeconds(4);
-                Debug.Log($"PASSAGE lever={bridge.Throttle} key={Keyboard.current.wKey.isPressed} speed={s.Speed} current={keyboard == Keyboard.current}");
+                Debug.Log($"PASSAGE lever={bridge.Throttle} key={Keyboard.current.wKey.isPressed} speed={s.Speed}");
                 Assert.Greater(bridge.Throttle, .85f);
                 Assert.Greater(s.Speed, .06f);
                 Assert.Less(s.Speed, 5);
@@ -193,6 +229,18 @@ namespace Passage.Tests
                 Assert.AreEqual(0, bridge.Run.Steps);
                 Assert.Less(sea.GetVector("_Sun").y, -.5f);
                 Capture(bridge, "Midnight");
+                if (Application.isBatchMode && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                {
+                    var harbour = Waterfront.Sites[0].Position - Voyage.Start;
+                    var quayside = new Vector3(harbour.x, 0, harbour.y);
+                    var view = bridge.View.transform;
+                    view.GetPositionAndRotation(out var eye, out var rotation);
+                    var portAngle = Quaternion.Euler(12, 205, 0);
+                    view.SetPositionAndRotation(quayside + Vector3.up * 26 - portAngle * Vector3.forward * 1350, portAngle);
+                    Capture(bridge, "HarbourNight");
+                    RenderCostTests.Measure(bridge.View, "harbour night");
+                    view.SetPositionAndRotation(eye, rotation);
+                }
                 Vector2 initial = bridge.Fleet[0].Position;
                 var voyage = bridge.Run;
                 for (int i = 0; i < 3000; i++) voyage.Advance(1, 0);
@@ -227,9 +275,6 @@ namespace Passage.Tests
             finally
             {
                 Time.timeScale = saved;
-                InputSystem.RemoveDevice(keyboard);
-                InputSystem.settings = settings;
-                Object.Destroy(temporary);
             }
         }
 
@@ -262,6 +307,39 @@ namespace Passage.Tests
             }
         }
 
+        [UnityTest]
+        public IEnumerator ApproachKhargCoast()
+        {
+            yield return SceneManager.LoadSceneAsync("Hormuz3D");
+            yield return null;
+            var bridge = Object.FindAnyObjectByType<Helm>();
+            var run = bridge.Run;
+            var ship = run.Ship;
+            var target = Coast.Project(50.321, 29.264);
+            var saved = Time.timeScale;
+            try
+            {
+                Time.timeScale = 0;
+                for (int i = 0; i < 35000 && (target - ship.Position).magnitude > 650; i++)
+                {
+                    float bearing = Voyage.Bearing(target - ship.Position);
+                    float turn = Mathf.DeltaAngle(ship.Heading, bearing) - ship.Yaw * 4.4f;
+                    run.Advance(1, Mathf.Clamp(turn / 11, -1, 1));
+                }
+                Assert.AreEqual(Outcome.Sailing, run.Status);
+                Assert.Less((target - ship.Position).magnitude, 651);
+                for (int i = 0; i < 12; i++) yield return null;
+                Capture(bridge, "Approach");
+                bridge.Restart();
+                yield return null;
+                Assert.AreEqual(Voyage.Start, bridge.Run.Ship.Position);
+                var sea = bridge.transform.Find("Gulf").GetComponent<Renderer>().sharedMaterial;
+                var origin = sea.GetVector("_ChartOrigin");
+                Assert.AreEqual(Voyage.Start, new Vector2(origin.x, origin.y));
+            }
+            finally { Time.timeScale = saved; }
+        }
+
         [UnityTest, Timeout(180000)]
         public IEnumerator FullTransitUnderPower()
         {
@@ -277,6 +355,7 @@ namespace Passage.Tests
                 Assert.False(bridge.Chart.IsLand(run.Ship.Position, 160));
                 Assert.Zero(run.Ship.Speed);
                 Assert.AreEqual(Voyage.Bearing(Voyage.Guide[1] - Voyage.Start), run.Ship.Heading);
+                var departure = ChartPanelTests.DeparturePixels(bridge.ChartImage);
                 int lastFrame = 0;
                 bool capturedStrait = false;
                 while (run.Steps < 8500000 && run.Status == Outcome.Sailing)
@@ -312,9 +391,17 @@ namespace Passage.Tests
                 Assert.AreEqual(at, run.Ship.Position);
                 yield return null;
                 Capture(bridge, "Arrival");
-                bridge.Restart();
+                using var input = new TestKeyboard();
+                input.Press(Key.R);
+                yield return null;
                 Assert.AreEqual(Outcome.Sailing, bridge.Run.Status);
                 Assert.AreEqual(Voyage.Start, bridge.Run.Ship.Position);
+                input.Press();
+                yield return null; // LateUpdate has presented the new run.
+                ChartPanelTests.CheckDeparture(bridge.ChartImage, departure, "RestartChart");
+                for (int i = 0; i < 4 * PassageRun.StepsPerSecond; i++) bridge.Run.Advance(0, 0);
+                yield return null;
+                ChartPanelTests.CheckDeparture(bridge.ChartImage, departure, "RestartChart4s");
             }
             finally { Time.timeScale = time; }
         }

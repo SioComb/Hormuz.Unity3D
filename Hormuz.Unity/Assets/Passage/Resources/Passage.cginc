@@ -21,16 +21,29 @@ float noise2(float2 p)
 }
 float3 horizon(float3 ray)
 {
-    float facing=pow(saturate(dot(ray,sun)),4);
-    float3 base=lerp(float3(.078,.125,.206),float3(.74,.82,.86),daylight());
-    base=lerp(base,float3(.77,.39,.32),twilight()*.52);
-    return lerp(base,float3(1,.81,.58),facing*(.46*daylight()+.54*twilight()));
+    float facing=saturate(dot(ray,sun));
+    facing*=facing;
+    float3 base=lerp(float3(.078,.125,.206),float3(.71,.815,.875),daylight());
+    base=lerp(base,float3(.85,.48,.37),twilight()*.52);
+    return lerp(base,float3(1,.81,.60),facing*facing*(.48*daylight()+.50*twilight()));
+}
+// Low haze builds faster over water than along the high ridges.
+float3 aerial(float3 colour, float3 ray, float distanceM, float elevation)
+{
+    float low=exp2(-max(elevation,0)*.0022);
+    float density=(.70+.42*low)*(1+.36*twilight());
+    float fog=1-exp2(-distanceM*density*.000049);
+    float3 veil=horizon(ray);
+    float blue=daylight()*(1-twilight())*(1-saturate(dot(ray,sun)));
+    veil*=1-float3(.21,.10,.018)*blue*(1-smoothstep(17000,45000,distanceM));
+    return lerp(colour,veil,lerp(fog,1,smoothstep(30000,45000,distanceM)));
 }
 float3 sky(float3 ray)
 {
     float light=saturate(dot(ray,sun));
     float3 zenith=lerp(float3(.012,.024,.08),float3(.12,.39,.68),daylight());
-    float3 base=lerp(horizon(ray),zenith,1-exp(-max(0,ray.y)*3.9));
+    float3 base=lerp(horizon(ray),zenith,1-exp(-max(0,ray.y)*4.6));
+    base+=float3(.06,.034,.012)*daylight()*exp2(-abs(ray.y-.018)*55);
     float2 uv=ray.xz/max(.06,ray.y)*float2(.8,2.3);
     float wisps=noise2(uv)*.55+noise2(uv*2.5)*.29+noise2(uv*7)*.16;
     float3 clouds=lerp(float3(.09,.13,.21),float3(1,.96,.89),daylight())+twilight()*float3(.28,.09,.04);

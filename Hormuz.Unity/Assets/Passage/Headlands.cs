@@ -11,6 +11,7 @@ namespace Passage
         readonly Transform parent;
         readonly Material material;
         readonly Relief data;
+        internal Relief Elevation => data;
         readonly TerrainPatch patch = new();
         readonly Dictionary<Vector2Int, (MeshFilter obj, int step)> tiles = new();
         readonly List<(Vector2Int key, int step, float priority)> pending = new();
