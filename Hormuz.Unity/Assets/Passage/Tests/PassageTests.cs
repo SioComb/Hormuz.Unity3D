@@ -26,6 +26,15 @@ namespace Passage.Tests
             Assert.IsFalse(jets[0].isPlaying);
             ChartPanelTests.SaveDeparture(bridge.ChartImage);
             Capture(bridge, "Departure");
+            if (Application.isBatchMode)
+            {
+                var camera = bridge.View.transform;
+                camera.GetPositionAndRotation(out var eye, out var aim);
+                Vector2 offset = Coast.Project(50.318, 29.276) - Voyage.Start;
+                camera.SetPositionAndRotation(new Vector3(offset.x, 345, offset.y), Quaternion.Euler(22, 190, 0));
+                Capture(bridge, "KhargBeach");
+                camera.SetPositionAndRotation(eye, aim);
+            }
             var settings = InputSystem.settings;
             var temporary = Object.Instantiate(settings);
             temporary.updateMode = InputSettings.UpdateMode.ProcessEventsManually;
@@ -260,6 +269,39 @@ namespace Passage.Tests
                 RenderTexture.ReleaseTemporary(rt);
                 Object.Destroy(image);
             }
+        }
+
+        [UnityTest]
+        public IEnumerator ApproachKhargCoast()
+        {
+            yield return SceneManager.LoadSceneAsync("Hormuz3D");
+            yield return null;
+            var bridge = Object.FindAnyObjectByType<Helm>();
+            var run = bridge.Run;
+            var ship = run.Ship;
+            var target = Coast.Project(50.321, 29.264);
+            var saved = Time.timeScale;
+            try
+            {
+                Time.timeScale = 0;
+                for (int i = 0; i < 35000 && (target - ship.Position).magnitude > 650; i++)
+                {
+                    float bearing = Voyage.Bearing(target - ship.Position);
+                    float turn = Mathf.DeltaAngle(ship.Heading, bearing) - ship.Yaw * 4.4f;
+                    run.Advance(1, Mathf.Clamp(turn / 11, -1, 1));
+                }
+                Assert.AreEqual(Outcome.Sailing, run.Status);
+                Assert.Less((target - ship.Position).magnitude, 651);
+                for (int i = 0; i < 12; i++) yield return null;
+                Capture(bridge, "Approach");
+                bridge.Restart();
+                yield return null;
+                Assert.AreEqual(Voyage.Start, bridge.Run.Ship.Position);
+                var sea = bridge.transform.Find("Gulf").GetComponent<Renderer>().sharedMaterial;
+                var origin = sea.GetVector("_ChartOrigin");
+                Assert.AreEqual(Voyage.Start, new Vector2(origin.x, origin.y));
+            }
+            finally { Time.timeScale = saved; }
         }
 
         [UnityTest, Timeout(180000)]

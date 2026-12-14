@@ -32,6 +32,7 @@ namespace Passage
         Mesh hull;
         Material stone, paint, sea, air;
         Headlands headlands;
+        Shoreline shoreline;
         Instruments display;
         public RenderTexture ChartImage => display.Chart.Image;
         public RenderTexture RouteImage => display.Route.Image;
@@ -45,6 +46,7 @@ namespace Passage
             stone = Load("Solid");
             stone.SetFloat("_Rock", 1);
             sea = Load("Sea");
+            shoreline = new Shoreline(Chart);
             air = Load("Atmosphere");
 
             land = new GameObject("Coast / local origin").transform;
@@ -218,6 +220,7 @@ namespace Passage
             }
             if (ShowMap) display.Route.Render(this, display.Chart);
             headlands.Refresh(p, Headlands.LookAhead(s, Rate));
+            shoreline.Update(p, sea, stone);
             land.localPosition = new Vector3(-p.x, 0, -p.y);
             float t = Time.time;
             tanker.localPosition = Vector3.up * (.22f * Mathf.Sin(t * .69f));
@@ -225,6 +228,7 @@ namespace Passage
                 .48f * Mathf.Sin(t * .55f) + s.Yaw * .38f);
             var origin = new Vector4(p.x, p.y, 0, 0);
             stone.SetVector("_EastNorth", origin);
+            sea.SetVector("_ChartOrigin", origin);
             sea.SetVector("_EastNorth", new Vector4(rippleOffset.x, rippleOffset.y, 0, 0));
             sea.SetVector("_Ship", new Vector4(s.Forward.x, s.Forward.y,
                 Run.Status == Outcome.Sailing ? Run.AheadPower : 0, 0));
@@ -255,6 +259,7 @@ namespace Passage
             if (reflection) reflection.targetTexture = null;
             if (reflected) { reflected.Release(); Destroy(reflected); }
             headlands?.Dispose();
+            shoreline?.Dispose();
             wake?.Dispose();
             Destroy(freighter);
             display?.Dispose();

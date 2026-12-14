@@ -1,4 +1,8 @@
 Shader "Passage/Sea" {
+Properties {
+    [HideInInspector] _Coast("Coast proximity", 2D) = "black" {}
+    [HideInInspector] _Reflection("Planar reflection", 2D) = "black" {}
+}
 SubShader {
 Pass {
 Cull Off
@@ -8,6 +12,32 @@ CGPROGRAM
 #pragma target 3.0
 #include "Passage.cginc"
 sampler2D _Reflection;
+sampler2D _Coast;
+float4 _CoastFrame, _ChartOrigin;
+float3 coastalWater(float3 water, float2 local, float wave, float t)
+{
+    // Use actual chart movement, independently of the slower TRAVEL ripples.
+    float2 uv=(local+_CoastFrame.xy)*_CoastFrame.z+.5;
+    float edge=1-smoothstep(6200,8100,length(local));
+    float proximity=tex2D(_Coast,uv).r;
+    if(proximity>0 && edge>0)
+    {
+        float d=(1-proximity)*_CoastFrame.w;
+        float2 p=local+_ChartOrigin.xy;
+        float banks=noise2(p*.006)*.66+noise2(p*.019)*.34;
+        float shallows=saturate(proximity*(.96+.68*(banks-.5)));
+        float3 lagoon=lerp(float3(.035,.34,.41),float3(.43,.72,.59),shallows);
+        lagoon*=lerp(float3(.11,.18,.28),float3(1,1,1),daylight());
+        water=lerp(water,lagoon,edge*shallows*(.62+.15*wave));
+        float phase=d+9*wave+30*banks+t*4;
+        float crest=saturate(1-abs(frac(phase/37)-.5)*7);
+        float foam=.83*(1-smoothstep(5,34,d))+.78*crest*(1-smoothstep(32,116,d));
+        float bubbles=noise2(p*.106+t*.43);
+        float3 white=float3(.87,.97,1)*(.19+.81*daylight());
+        water=lerp(water,white,saturate(foam*(.13+1.25*bubbles)*edge));
+    }
+    return water;
+}
 struct V {float4 screen:TEXCOORD1;float4 pos:SV_POSITION;float3 p:TEXCOORD0;};
 V vert(float4 v:POSITION)
 {
@@ -44,6 +74,7 @@ float4 frag(V i):SV_Target
     float strength=.43+.35*fresnel;
     water=water*(1-shore.a*strength)+shore.rgb*strength;
     water+=(1-shore.a)*sunlight()*(.26*pow(glint,32)+1.8*pow(glint,480));
+    water=coastalWater(water,i.p.xz,wave,t);
 
     // Local bow wash only. The trail follows the simulated stern in a separate strip.
     float2 h=_Ship.xy;
@@ -60,8 +91,7 @@ float4 frag(V i):SV_Target
         float bubbles=noise2(float2(x*1.2,(z+t*7)*.63));
         water=lerp(water,float3(.85,.99,1)*(.24+.76*daylight()),saturate(wash*(.4+chop)*power*(.45+1.6*bubbles)));
     }
-    float haze=1-exp(-range/27000);
-    return float4(lerp(water,horizon(view),max(haze,smoothstep(28000,45000,range))),1);
+    return float4(aerial(water,view,range,0),1);
 }
 ENDCG
 }

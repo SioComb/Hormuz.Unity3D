@@ -56,6 +56,14 @@ TRAVEL 中は船速・倍率・船首方位から最大 5.76 km 先まで先読�
 
 ## 海岸線と演出の範囲
 
+[カーグ島への接近](docs/kharg-approach.png) · [水際を上空から確認](docs/kharg-beach.png) · [ムサンダムの岩場と遠景](docs/relief-musandam.png)
+
+カーグ島には明るい石灰岩色、ゲシュム島には黄土色、ホルムズ島には赤褐色、ムサンダム半島には灰褐色を配しています。地形の傾斜と標高に合わせ、平坦な低地の砂と斜面の岩肌を混ぜています。海と陸の霞は太陽の向きと時間帯によって変わり、遠くの尾根と海面付近では濃さが変わります。
+
+配色の参考に NASA EOSDIS GIBS の Terra/MODIS 補正反射率・自然色画像（2024-06-10 の[カーグ島](https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&LAYERS=MODIS_Terra_CorrectedReflectance_TrueColor&STYLES=&SRS=EPSG:4326&WIDTH=800&HEIGHT=600&FORMAT=image/jpeg&BBOX=49.9,29.0,50.7,29.54&TIME=2024-06-10)と[海峡周辺](https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&LAYERS=MODIS_Terra_CorrectedReflectance_TrueColor&STYLES=&SRS=EPSG:4326&WIDTH=800&HEIGHT=600&FORMAT=image/jpeg&BBOX=55.2,25.7,57.2,27.05&TIME=2024-06-10)）を参照しました。色はゲーム用に調整したもので、衛星画像の同梱やプレイ時の外部通信はありません。
+
+`Shoreline.cs` と `Resources/Shoreline.shader` は海図の海岸線から最寄りの岸までの距離を描画用に計算します。岸から最大 900 m の範囲に浅瀬の青緑色を重ね、波打ち際に白波と濡れた砂を描きます。距離画像は一辺 20.48 km、1,024×1,024 画素で、船が中心から約 2 km 離れると更新します。TRAVEL 中も海岸線に追従します。**水色は実際の水深を表しません。**
+
 - 元データは [Natural Earth, 1:10m Physical Vectors – Land](https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-land/) の [v5.1.2 GeoJSON](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_10m_land.geojson) です。[Public domain](https://www.naturalearthdata.com/about/terms-of-use/) として提供されています。出典・版・変換条件・元ファイルのハッシュは収録データの metadata に残しています。
 - 旧プロジェクトの抽出済み `data/regional-coastline.geojson` を内容を変えずに `Assets/Passage/Resources/Coastline.json` として収録しました。東経47.4〜63.6度、北緯21.4〜30.8度の256ポリゴン、4,417座標点です。切り出し後の簡略化許容値は海峡付近0.00035度、その他0.0025度です。
 - 投影中心は東経56.32度・北緯26.40度で、出航地点はカーグ島北東沖（東経50.345度・北緯29.304度）です。球面方位正距図法を使い、東をX、北をZ、高さをY、1単位を1 mとして表示します。自船の周囲だけを描画し、船を原点近くに保ちます。接触判定は元のポリゴンと船体を近似した円列を使います。表示用の地形は同じ海岸線で陸海を分け、陸地を最低 1 m としています。細い岬や小島では格子間隔によって見た目と接触位置に差が出ます。
