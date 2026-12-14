@@ -18,8 +18,13 @@ namespace Passage.Tests
             for (int i = 0; i < 3200; i++) bridge.Run.Advance(1, i >= 2900 ? .65f : 0);
             for (int i = 0; i < 30; i++) yield return null;
 
-            // A one-pixel readback includes the GPU fence. Compare like-for-like, not FPS.
-            var camera = bridge.View;
+            Measure(bridge.View, "camera");
+        }
+
+        // A one-pixel readback includes the GPU fence. Compare like-for-like, not FPS.
+        public static void Measure(Camera camera, string label)
+        {
+            var previous = camera.targetTexture;
             var target = RenderTexture.GetTemporary(1440, 810, 24);
             var pixel = new Texture2D(1, 1, TextureFormat.RGB24, false);
             var old = RenderTexture.active;
@@ -38,11 +43,11 @@ namespace Passage.Tests
                     if (i >= 0) samples[i] = watch.Elapsed.TotalMilliseconds;
                 }
                 System.Array.Sort(samples);
-                Debug.Log($"PASSAGE camera {SystemInfo.graphicsDeviceName} 1440x810 median={samples[30]:F2}ms p95={samples[57]:F2}ms");
+                Debug.Log($"PASSAGE {label} {SystemInfo.graphicsDeviceName} 1440x810 median={samples[30]:F2}ms p95={samples[57]:F2}ms");
             }
             finally
             {
-                camera.targetTexture = null;
+                camera.targetTexture = previous;
                 RenderTexture.active = old;
                 RenderTexture.ReleaseTemporary(target);
                 Object.Destroy(pixel);

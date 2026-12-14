@@ -4,15 +4,16 @@ using UnityEngine;
 namespace Passage
 {
     // Bake fittings into a single flat-shaded mesh instead of a hierarchy of primitive renderers.
-    public sealed class Geometry
+    public sealed partial class Geometry
     {
         readonly List<Vector3> v = new List<Vector3>();
         readonly List<Color32> c = new List<Color32>();
         readonly List<int> t = new List<int>();
         // A high bit on the paint code marks glazing in the vertex alpha channel.
         const int Window = 1 << 24;
+        const int Facade = 1 << 25;
         static Color32 Paint(int hex) => new Color32((byte)(hex >> 16), (byte)(hex >> 8), (byte)hex,
-            (byte)((hex & Window) != 0 ? 0 : 255));
+            (byte)((hex & Window) != 0 ? 0 : (hex & Facade) != 0 ? 128 : 255));
 
         public static MeshFilter Place(string name, Transform parent, Mesh mesh, Material mat, Vector3 at)
         {

@@ -33,6 +33,12 @@ namespace Passage.Tests
                 Vector2 offset = Coast.Project(50.318, 29.276) - Voyage.Start;
                 camera.SetPositionAndRotation(new Vector3(offset.x, 345, offset.y), Quaternion.Euler(22, 190, 0));
                 Capture(bridge, "KhargBeach");
+                var port = Waterfront.Sites[1];
+                var from = port.Point(470, 1260) - Voyage.Start;
+                var at = port.Position - Voyage.Start;
+                camera.position = new Vector3(from.x, 186, from.y);
+                camera.LookAt(new Vector3(at.x, 26, at.y));
+                Capture(bridge, "CargoHarbour");
                 camera.SetPositionAndRotation(eye, aim);
             }
             var settings = InputSystem.settings;
@@ -202,6 +208,18 @@ namespace Passage.Tests
                 Assert.AreEqual(0, bridge.Run.Steps);
                 Assert.Less(sea.GetVector("_Sun").y, -.5f);
                 Capture(bridge, "Midnight");
+                if (Application.isBatchMode && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                {
+                    var harbour = Waterfront.Sites[0].Position - Voyage.Start;
+                    var quayside = new Vector3(harbour.x, 0, harbour.y);
+                    var view = bridge.View.transform;
+                    view.GetPositionAndRotation(out var eye, out var rotation);
+                    var portAngle = Quaternion.Euler(12, 205, 0);
+                    view.SetPositionAndRotation(quayside + Vector3.up * 26 - portAngle * Vector3.forward * 1350, portAngle);
+                    Capture(bridge, "HarbourNight");
+                    RenderCostTests.Measure(bridge.View, "harbour night");
+                    view.SetPositionAndRotation(eye, rotation);
+                }
                 Vector2 initial = bridge.Fleet[0].Position;
                 var voyage = bridge.Run;
                 for (int i = 0; i < 3000; i++) voyage.Advance(1, 0);

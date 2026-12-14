@@ -32,6 +32,7 @@ namespace Passage
         Mesh hull;
         Material stone, paint, sea, air;
         Headlands headlands;
+        Waterfront waterfront;
         Shoreline shoreline;
         Instruments display;
         public RenderTexture ChartImage => display.Chart.Image;
@@ -52,6 +53,7 @@ namespace Passage
             land = new GameObject("Coast / local origin").transform;
             land.SetParent(transform, false);
             headlands = new Headlands(Chart, land, stone);
+            waterfront = new Waterfront(land, headlands.Elevation, stone);
             hull = new Geometry().Tanker();
             tanker = Geometry.Place("Civilian tanker", transform, hull, paint, Vector3.zero).transform;
             freighter = new Geometry().Freighter();
@@ -220,6 +222,7 @@ namespace Passage
             }
             if (ShowMap) display.Route.Render(this, display.Chart);
             headlands.Refresh(p, Headlands.LookAhead(s, Rate));
+            waterfront.Refresh(p, sun);
             shoreline.Update(p, sea, stone);
             land.localPosition = new Vector3(-p.x, 0, -p.y);
             float t = Time.time;
@@ -259,6 +262,7 @@ namespace Passage
             if (reflection) reflection.targetTexture = null;
             if (reflected) { reflected.Release(); Destroy(reflected); }
             headlands?.Dispose();
+            waterfront?.Dispose();
             shoreline?.Dispose();
             wake?.Dispose();
             Destroy(freighter);

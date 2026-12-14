@@ -14,6 +14,8 @@ CGPROGRAM
 float _Rock;
 sampler2D _Coast;
 float4 _CoastFrame;
+float4 _Streets[8]; // centre.xy, seaward axis.zw
+int _DistrictCount;
 // Regional palettes in projected km. Blending at vertices keeps these
 // coordinates stable when the player origin or terrain LOD changes.
 float region(float2 p, float2 centre, float2 radius)
@@ -47,6 +49,7 @@ float4 frag(V i):SV_Target
     float3 dir=normalize(i.p-_WorldSpaceCameraPos);
     float3 normal=normalize(i.n);
     float3 col=i.paint.rgb;
+    float3 streetLight=0;
     float distanceM=length(i.p-_WorldSpaceCameraPos);
     if(_Rock>.5)
     {
@@ -73,12 +76,35 @@ float4 frag(V i):SV_Target
         float mask=tex2D(_Coast,uv).r*(1-smoothstep(6200,8100,length(i.p.xz)));
         float wet=smoothstep(.935,.99,mask)*(1-smoothstep(.7,3.5+grit,height));
         col*=1-wet*float3(.34,.28,.20);
+        // Inverse of Site.Point. Keep the pavement aligned with building rows
+        // across changes of terrain detail and the floating player origin.
+        if(distanceM<12000)
+        {
+            [loop] for(int j=0;j<_DistrictCount;++j)
+            {
+                float4 site=_Streets[j];
+                float2 d=p-site.xy;
+                if(dot(d,d)>1100*1100) continue;
+                float2 q=float2(dot(d,float2(site.w,-site.z)),dot(d,site.zw));
+                float2 edge=smoothstep(float2(742,270),float2(792,307),abs(q+float2(0,325)));
+                float yard=(1-edge.x)*(1-edge.y)*(1-cliff)*(1-wet)*(1-smoothstep(5000,12000,distanceM));
+                float2 cell=float2(73,77);
+                float2 road=abs(frac((q+float2(0,100))/cell)-.5)*cell;
+                float street=1-smoothstep(4,7,min(abs(q.y+46),min(road.x,road.y)));
+                float3 paving=lerp(float3(.63,.56,.47),float3(.31,.30,.29),street);
+                col=lerp(col,paving*(.87+.21*stone+.12*grit),yard);
+                float2 lamp=float2(frac(q.x/62+.5)*62-31,q.y+46);
+                streetLight=yard*float3(.32,.14,.04)*exp2(-.003*dot(lamp,lamp))*(1-daylight());
+                break;
+            }
+        }
         float3 rough=float3(fault-.4,.16*(layers-.5),layers-.5);
         normal=normalize(normal+rough*(.15+.32*detail)*(1-.85*beach));
     }
     float lit=saturate(dot(normal,sun));
     float3 ambient=lerp(float3(.14,.19,.31),float3(.48,.55,.65),daylight());
     col*=ambient*(1+.27*max(normal.y,0))+sunlight()*.71*lit;
+    col+=streetLight;
     if(_Rock<.5)
     {
         float2 plate=float2(i.local.z+i.local.x,i.local.y);
