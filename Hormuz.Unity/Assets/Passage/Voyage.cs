@@ -31,6 +31,7 @@ namespace Passage
         public Vector2 Target { get; private set; }
         public float Course { get; private set; }
         Vector2 direction;
+        Vector2 outgoing;
         float length;
 
         public Guidance(Vector2 start)
@@ -44,6 +45,8 @@ namespace Passage
             var segment = Next - Voyage.Guide[Leg - 1];
             length = segment.magnitude;
             direction = segment / length;
+            outgoing = Leg + 1 < Voyage.Guide.Length
+                ? (Voyage.Guide[Leg + 1] - Next).normalized : Vector2.zero;
             Course = Voyage.Bearing(direction);
         }
 
@@ -73,7 +76,17 @@ namespace Passage
             float t = Mathf.Clamp01(-Vector2.Dot(a, travel) / Mathf.Max(travel.sqrMagnitude, 1e-8f));
             if ((a + t * travel).sqrMagnitude <= ArrivalRadius * ArrivalRadius) return true;
             float before = Vector2.Dot(a, direction), after = Vector2.Dot(b, direction);
-            if (before >= 0 || after < 0) return false;
+            // An inside turn can miss both the arrival circle and the incoming
+            // gate. Hand over only within the corner, on the outgoing side of
+            // the angle bisector and moving away along the next leg (within 30°).
+            if (after < 0)
+            {
+                return b.sqrMagnitude <= HalfWidth * HalfWidth &&
+                    Vector2.Dot(b, outgoing) > -after &&
+                    Vector2.Dot(b, travel) > 0 &&
+                    Vector2.Dot(travel, outgoing) > .8660254f * travel.magnitude;
+            }
+            if (before >= 0) return false;
             var crossing = a + travel * (-before / (after - before));
             return crossing.sqrMagnitude <= HalfWidth * HalfWidth;
         }

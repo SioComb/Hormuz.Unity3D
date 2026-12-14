@@ -43,6 +43,29 @@ namespace Passage.Tests
             Assert.AreEqual(leg, guide.Leg);
         }
 
+        [Test]
+        public void InsideTurnRequiresOutboundMotionWithinCorridor()
+        {
+            var guide = new Guidance(Voyage.Start);
+            for (int i = 1; i <= 5; i++)
+                guide.Advance(Voyage.Guide[i - 1], Voyage.Guide[i]);
+            var outgoing = (Voyage.Guide[7] - Voyage.Guide[6]).normalized;
+            var offset = Pilot.Direction(218);
+            var far = Voyage.Guide[6] + offset * 7500;
+            guide.Advance(far - outgoing, far);
+            Assert.AreEqual(6, guide.Leg);
+            Assert.True(guide.OffCourse);
+            var p = Voyage.Guide[6] + offset * 1500;
+            guide.Advance(p + outgoing, p);
+            guide.Advance(p, p);
+            guide.Advance(p - offset, p);
+            Assert.AreEqual(6, guide.Leg);
+            guide.Advance(p, p + outgoing);
+            Assert.AreEqual(7, guide.Leg);
+            guide.Advance(p + outgoing, p);
+            Assert.AreEqual(7, guide.Leg);
+        }
+
         static void StartEngine(PassageRun run)
         {
             for (int i = 0; i < 1000; i++) run.Advance(1, 0);

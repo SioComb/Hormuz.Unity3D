@@ -220,7 +220,7 @@ namespace Passage
                 if (visible != model.gameObject.activeSelf) model.gameObject.SetActive(visible);
                 if (visible) model.SetLocalPositionAndRotation(new Vector3(offset.x, 0, offset.y), Quaternion.Euler(0, m.Heading, 0));
             }
-            if (ShowMap) display.Route.Render(this, display.Chart);
+            if (ShowMap) display.Route.Render(Run, Fleet, Now, display.Chart);
             headlands.Refresh(p, Headlands.LookAhead(s, Rate));
             waterfront.Refresh(p, sun);
             shoreline.Update(p, sea, stone);

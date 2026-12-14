@@ -45,6 +45,84 @@ namespace Passage.Tests
             Assert.That(initial - Overview.Remaining(run), Is.EqualTo((run.Ship.Position - Voyage.Start).magnitude).Within(1));
         }
 
+        // Reconstruct the two reported views, nine seconds apart at 18 knots.
+        static Vector2 Exit => Voyage.Guide[6] - Pilot.Direction(38) * (.8f * ChartPanel.MetresPerNm);
+
+        PassageRun AtExit(float seconds)
+        {
+            var p = Exit + Pilot.Direction(166) * (seconds * 18 * Pilot.Knot);
+            var run = new PassageRun(chart, new Handling(), p, 166);
+            for (int i = 1; i <= 5; i++)
+                run.Guide.Advance(Voyage.Guide[i - 1], Voyage.Guide[i]);
+            run.Guide.Advance(p - run.Ship.Forward * .18f, p);
+            return run;
+        }
+
+        [Test]
+        public void InsideTurnAtStraitExitPointsDownTheNextLeg()
+        {
+            var run = AtExit(0);
+            var delta = run.Guide.Target - run.Ship.Position;
+            Debug.Log($"PASSAGE exit leg={run.Guide.Leg} NEXT={Voyage.Bearing(delta):F1} distance={delta.magnitude / ChartPanel.MetresPerNm:F1} NM");
+            var panel = new ChartPanel(chart);
+            try
+            {
+                panel.Render(run);
+                Object.Destroy(ChartPanelTests.Read(panel.Image, "StraitNext"));
+            }
+            finally { panel.Dispose(); }
+            Assert.AreEqual(7, run.Guide.Leg);
+            Assert.IsFalse(run.Guide.OffCourse);
+            Assert.AreEqual(Voyage.Guide[7], run.Guide.Target);
+            Assert.Less(Vector2.Angle(run.Ship.Forward, delta), 2);
+        }
+
+        [Test]
+        public void StraitTrafficSymbolsStayAtSeaWhenCloseToOwnShip()
+        {
+            var run = AtExit(9);
+            var fleet = Merchant.Fleet();
+            var clock = new VoyageTime();
+            const int seconds = 23 * 3600 + 56 * 60 + 20;
+            foreach (var m in fleet)
+            {
+                m.Update(seconds);
+                Assert.IsFalse(chart.IsLand(m.Position, 110));
+            }
+            var panel = new ChartPanel(chart);
+            var map = new Overview(chart);
+            Texture2D image = null;
+            try
+            {
+                map.Render(run, fleet, clock.Departure.AddSeconds(seconds), panel);
+                image = ChartPanelTests.Read(map.Image, "StraitTraffic");
+                var pixels = image.GetPixels32();
+                int traffic = 0, ashore = 0;
+                for (int y = 2 * Overview.Bar; y < image.height - 2 * Overview.Bar; y++)
+                    for (int x = 0; x < image.width; x++)
+                    {
+                        var c = pixels[y * image.width + x];
+                        if (c.r < 240 || c.g < 135 || c.g > 175 || c.b < 110 || c.b > 155) continue;
+                        traffic++;
+                        var point = new Vector2((x + .5f) / 2, (image.height - y - .5f) / 2 - Overview.Bar);
+                        if (chart.IsLand(Overview.Unplot(point)))
+                        {
+                            if (ashore == 0) Debug.Log($"First traffic pixel on land at {point}");
+                            ashore++;
+                        }
+                    }
+                Debug.Log($"PASSAGE strait traffic pixels={traffic} ashore={ashore}");
+                Assert.Greater(traffic, 1500);
+                Assert.Zero(ashore);
+            }
+            finally
+            {
+                Object.Destroy(image);
+                map.Dispose();
+                panel.Dispose();
+            }
+        }
+
         [Test]
         public void MerchantLoopsStayOffLandAndHeadAlongTrack()
         {
