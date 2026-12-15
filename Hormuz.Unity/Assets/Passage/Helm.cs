@@ -66,6 +66,8 @@ namespace Passage
 
             View = new GameObject("Chase camera", typeof(Camera)).GetComponent<Camera>();
             View.tag = "MainCamera";
+            View.gameObject.AddComponent<AudioListener>();
+            View.gameObject.AddComponent<PassageAudio>().Initialize(this);
             View.transform.SetParent(transform, false);
             View.clearFlags = CameraClearFlags.SolidColor;
             View.nearClipPlane = 1;

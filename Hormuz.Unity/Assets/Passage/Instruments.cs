@@ -67,7 +67,7 @@ namespace Passage
                 Label(48, 37, $"{run.Guide.Leg:00}    /    {Voyage.Region(run.Guide.Leg)}", 14, Gold, 260);
                 Label(48, 61, $"Arabian Sea   {run.DistanceToFinish / 1000:0.0} km", 21, Color.white, 265);
                 Label(48, 99, $"{game.Now:yyyy-MM-dd HH:mm:ss}   UTC+04:00", 15, Color.white, 260);
-                Label(48, 128, "M   Route map      T   Departure", 14, Muted, 260);
+                Label(48, 128, "M  Map     T  Departure     H  Horn", 14, Muted, 260);
                 GUI.DrawTexture(ChartPanel.Layout(w), Chart.Image);
             }
 
